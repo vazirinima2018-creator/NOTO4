@@ -215,4 +215,5 @@
     <string name="action_toggle_theme">تغییر تم روشن و تیره</string>
     <string name="action_search_short">جستجو</string>
     <string name="appearance_warm_paper">ظاهر (Warm Paper + Forest Teal)</string>
+        <string name="splash_slogan">همه‌چی سر جای خودش</string>
 </resources>
