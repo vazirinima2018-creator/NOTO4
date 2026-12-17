@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_brand_mark" translatable="false">NOTO</string>
+    <string name="about_credit_author" translatable="false">Nima Vaziri</string>
+    <string name="about_credit_header_en" translatable="false">About this app</string>
+    <string name="about_credit_en" translatable="false">Idea Creator, UI/UX Designer &amp; Builder: Nima Vaziri</string>
+    <string name="about_credit_fa" translatable="false">ایده، طراحی و ساخت: Nima Vaziri</string>
+    <string name="about_credit" translatable="false">About this app\nIdea Creator, UI/UX Designer &amp; Builder: Nima Vaziri\nایده، طراحی و ساخت: Nima Vaziri</string>
+    <!-- Single source of truth for the Castbox destination URL.
+         Replace with a specific podcast channel URL later if needed. -->
+    <string name="castbox_official_url" translatable="false">https://castbox.fm/</string>
+    <!-- AI Hub official external URLs -->
+    <string name="ai_hub_chatgpt_name" translatable="false">ChatGPT</string>
+    <string name="ai_hub_chatgpt_host" translatable="false">chatgpt.com</string>
+    <string name="chatgpt_official_url" translatable="false">https://chatgpt.com</string>
+    <string name="ai_hub_gemini_name" translatable="false">Gemini</string>
+    <string name="ai_hub_gemini_host" translatable="false">gemini.google.com</string>
+    <string name="ai_hub_gemini_url" translatable="false">https://gemini.google.com</string>
+    <string name="ai_hub_claude_name" translatable="false">Claude</string>
+    <string name="ai_hub_claude_host" translatable="false">claude.ai</string>
+    <string name="ai_hub_claude_url" translatable="false">https://claude.ai</string>
+    <string name="ai_hub_perplexity_name" translatable="false">Perplexity</string>
+    <string name="ai_hub_perplexity_host" translatable="false">www.perplexity.ai</string>
+    <string name="ai_hub_perplexity_url" translatable="false">https://www.perplexity.ai</string>
+</resources>
