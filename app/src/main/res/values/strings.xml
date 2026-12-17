@@ -215,4 +215,5 @@
     <string name="action_toggle_theme">Toggle light and dark theme</string>
     <string name="action_search_short">Search</string>
     <string name="appearance_warm_paper">Appearance (Warm Paper + Forest Teal)</string>
+        <string name="splash_slogan">همه‌چی سر جای خودش</string>
 </resources>
