@@ -216,4 +216,23 @@
     <string name="action_search_short">Search</string>
     <string name="appearance_warm_paper">Appearance (Warm Paper + Forest Teal)</string>
         <string name="splash_slogan">همه‌چی سر جای خودش</string>
+        <string name="action_start_activity">Start activity</string>
+    <string name="stopwatch_title">Activity stopwatch</string>
+    <string name="stopwatch_activity_label">Activity name</string>
+    <string name="stopwatch_start">Start</string>
+    <string name="stopwatch_pause">Pause</string>
+    <string name="stopwatch_resume">Resume</string>
+    <string name="stopwatch_end">End</string>
+    <string name="stopwatch_close">Close</string>
+    <string name="stopwatch_status_ready">Ready</string>
+    <string name="stopwatch_status_running">Active</string>
+    <string name="stopwatch_status_paused">Paused</string>
+    <string name="stopwatch_status_ended">Ended</string>
+    <string name="stopwatch_saved_later">Saving will be added in the next step.</string>
+    <string name="stopwatch_act_reading">Reading</string>
+    <string name="stopwatch_act_language">Language learning</string>
+    <string name="stopwatch_act_sport">Sport</string>
+    <string name="stopwatch_act_coding">Programming</string>
+    <string name="stopwatch_act_personal">Personal work</string>
+    <string name="stopwatch_act_university">University study</string>
 </resources>
