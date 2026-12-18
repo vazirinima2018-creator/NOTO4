@@ -1,22 +1,30 @@
 package com.nimavaziri.noto.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,268 +32,357 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nimavaziri.noto.R
-import com.nimavaziri.noto.domain.text.PersianNormalizer
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 private enum class StopwatchStatus { READY, RUNNING, PAUSED, ENDED }
 
-private fun formatDuration(ms: Long, isPersian: Boolean): String {
-    val totalSec = ms / 1000
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    val text = "%02d:%02d:%02d".format(h, m, s)
-    return if (isPersian) PersianNormalizer.toPersianDigits(text) else text
-}
+private const val HOUR_MS = 3_600_000L
 
-@OptIn(ExperimentalLayoutApi::class)
+private val presetActivityIds = listOf(
+    R.string.stopwatch_act_reading,
+    R.string.stopwatch_act_language,
+    R.string.stopwatch_act_sport,
+    R.string.stopwatch_act_coding,
+    R.string.stopwatch_act_personal,
+    R.string.stopwatch_act_university
+)
+
 @Composable
-fun ActivityStopwatchScreen(
-    isPersian: Boolean,
-    onClose: () -> Unit
-) {
-    var activityName by remember { mutableStateOf("") }
+fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
+    val focusManager = LocalFocusManager.current
+
+    var activityName by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf(StopwatchStatus.READY) }
     var accumulatedMs by remember { mutableStateOf(0L) }
     var segmentStartMs by remember { mutableStateOf(0L) }
     var nowMs by remember { mutableStateOf(0L) }
 
-    // Refresh the display about 4 times per second, only while running.
+    // Refresh the display only while the timer is running.
     LaunchedEffect(status) {
-        if (status == StopwatchStatus.RUNNING) {
-            while (true) {
-                nowMs = SystemClock.elapsedRealtime()
-                delay(250L)
-            }
+        while (status == StopwatchStatus.RUNNING) {
+            nowMs = SystemClock.elapsedRealtime()
+            delay(250L)
         }
     }
 
-    fun startTimer() {
-        if (status != StopwatchStatus.READY) return
-        accumulatedMs = 0L
-        segmentStartMs = SystemClock.elapsedRealtime()
-        nowMs = segmentStartMs
-        status = StopwatchStatus.RUNNING
-    }
-
-    fun pauseTimer() {
-        if (status != StopwatchStatus.RUNNING) return
-        val t = SystemClock.elapsedRealtime()
-        accumulatedMs += t - segmentStartMs
-        nowMs = t
-        status = StopwatchStatus.PAUSED
-    }
-
-    fun resumeTimer() {
-        if (status != StopwatchStatus.PAUSED) return
-        segmentStartMs = SystemClock.elapsedRealtime()
-        nowMs = segmentStartMs
-        status = StopwatchStatus.RUNNING
-    }
-
-    fun endTimer() {
-        if (status == StopwatchStatus.RUNNING) {
-            val t = SystemClock.elapsedRealtime()
-            accumulatedMs += t - segmentStartMs
-            nowMs = t
-        }
-        if (status == StopwatchStatus.RUNNING || status == StopwatchStatus.PAUSED) {
-            status = StopwatchStatus.ENDED
-        }
-    }
-
-    val displayedMs = if (status == StopwatchStatus.RUNNING) {
+    val elapsedMs = if (status == StopwatchStatus.RUNNING) {
         accumulatedMs + (nowMs - segmentStartMs)
     } else {
         accumulatedMs
     }
 
-    val statusText = when (status) {
-        StopwatchStatus.READY -> stringResource(R.string.stopwatch_status_ready)
-        StopwatchStatus.RUNNING -> stringResource(R.string.stopwatch_status_running)
-        StopwatchStatus.PAUSED -> stringResource(R.string.stopwatch_status_paused)
-        StopwatchStatus.ENDED -> stringResource(R.string.stopwatch_status_ended)
+    fun runTimer() {
+        focusManager.clearFocus()
+        val now = SystemClock.elapsedRealtime()
+        segmentStartMs = now
+        nowMs = now
+        status = StopwatchStatus.RUNNING
     }
 
-    val presetNames = listOf(
-        R.string.stopwatch_act_reading,
-        R.string.stopwatch_act_language,
-        R.string.stopwatch_act_sport,
-        R.string.stopwatch_act_coding,
-        R.string.stopwatch_act_personal,
-        R.string.stopwatch_act_university
-    )
+    fun pauseTimer() {
+        val now = SystemClock.elapsedRealtime()
+        accumulatedMs += now - segmentStartMs
+        nowMs = now
+        status = StopwatchStatus.PAUSED
+    }
+
+    fun endTimer() {
+        if (status == StopwatchStatus.RUNNING) {
+            val now = SystemClock.elapsedRealtime()
+            accumulatedMs += now - segmentStartMs
+            nowMs = now
+        }
+        status = StopwatchStatus.ENDED
+    }
+
+    fun newSession() {
+        accumulatedMs = 0L
+        runTimer()
+    }
+
+    val mainEnabled = when (status) {
+        StopwatchStatus.READY -> activityName.isNotBlank()
+        StopwatchStatus.RUNNING -> true
+        StopwatchStatus.PAUSED -> true
+        StopwatchStatus.ENDED -> true
+    }
+
+    val mainLabelRes = when (status) {
+        StopwatchStatus.READY -> R.string.stopwatch_start
+        StopwatchStatus.RUNNING -> R.string.stopwatch_pause
+        StopwatchStatus.PAUSED -> R.string.stopwatch_resume
+        StopwatchStatus.ENDED -> R.string.stopwatch_start
+    }
+
+    val mainIcon = if (status == StopwatchStatus.RUNNING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+
+    val statusRes = when (status) {
+        StopwatchStatus.READY -> R.string.stopwatch_status_ready
+        StopwatchStatus.RUNNING -> R.string.stopwatch_status_running
+        StopwatchStatus.PAUSED -> R.string.stopwatch_status_paused
+        StopwatchStatus.ENDED -> R.string.stopwatch_status_ended
+    }
+
+    val progress = (elapsedMs % HOUR_MS).toFloat() / HOUR_MS.toFloat()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .imePadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top row: title and close (close is only allowed when nothing is running)
+        // Top row: title and close
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                stringResource(R.string.stopwatch_title),
+                text = stringResource(R.string.stopwatch_title),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             TextButton(
                 onClick = onClose,
-                enabled = status == StopwatchStatus.READY || status == StopwatchStatus.ENDED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                enabled = status == StopwatchStatus.READY || status == StopwatchStatus.ENDED
             ) {
                 Text(stringResource(R.string.stopwatch_close))
             }
         }
 
-        // Status
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ) {
-            Text(
-                statusText,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
         // Activity name
         OutlinedTextField(
             value = activityName,
-            onValueChange = { activityName = it },
-            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { if (status == StopwatchStatus.READY) activityName = it },
             label = { Text(stringResource(R.string.stopwatch_activity_label)) },
             singleLine = true,
-            enabled = status == StopwatchStatus.READY,
-            shape = RoundedCornerShape(16.dp)
+            readOnly = status != StopwatchStatus.READY,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
         )
 
-        // Quick presets (only before starting)
-        if (status == StopwatchStatus.READY) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                presetNames.forEach { res ->
-                    val label = stringResource(res)
-                    FilterChip(
-                        selected = activityName == label,
+        // Preset activities (always visible, enabled only before start)
+        presetActivityIds.chunked(3).forEach { rowItems ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowItems.forEach { resId ->
+                    val label = stringResource(resId)
+                    AssistChip(
                         onClick = { activityName = label },
-                        label = { Text(label) }
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        enabled = status == StopwatchStatus.READY,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // Big time display
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+        // Status line
+        Text(
+            text = stringResource(statusRes),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (status == StopwatchStatus.RUNNING) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(top = 16.dp)
+        )
+
+        // Circular timer (takes the remaining space, so it shrinks when the keyboard is open)
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                formatDuration(displayedMs, isPersian),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            if (activityName.isNotBlank()) {
+            val ringSize = minOf(minOf(maxWidth, maxHeight), 300.dp) * 0.92f
+            TimerRing(
+                modifier = Modifier.size(ringSize),
+                progress = progress,
+                dimmed = status == StopwatchStatus.PAUSED
+            ) {
                 Text(
-                    activityName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    text = "\u200E" + formatElapsed(elapsedMs),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
                 )
             }
         }
 
-        // Controls
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (status) {
-                StopwatchStatus.READY -> {
-                    Button(
-                        onClick = { startTimer() },
-                        enabled = activityName.isNotBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_start))
-                    }
-                }
-                StopwatchStatus.RUNNING -> {
-                    OutlinedButton(
-                        onClick = { pauseTimer() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_pause))
-                    }
-                    Button(
-                        onClick = { endTimer() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_end))
-                    }
-                }
-                StopwatchStatus.PAUSED -> {
-                    Button(
-                        onClick = { resumeTimer() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_resume))
-                    }
-                    OutlinedButton(
-                        onClick = { endTimer() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_end))
-                    }
-                }
-                StopwatchStatus.ENDED -> {
-                    Button(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(stringResource(R.string.stopwatch_close))
-                    }
-                }
-            }
-        }
+        // Saved-later message (space is always reserved so the layout does not jump)
+        Text(
+            text = if (status == StopwatchStatus.ENDED) stringResource(R.string.stopwatch_saved_later) else "",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 24.dp)
+        )
 
-        if (status == StopwatchStatus.ENDED) {
-            Text(
-                stringResource(R.string.stopwatch_saved_later),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        // Fixed bottom buttons (always visible)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top
+        ) {
+            TimerActionButton(
+                icon = mainIcon,
+                label = stringResource(mainLabelRes),
+                enabled = mainEnabled,
+                filled = true,
+                onClick = {
+                    when (status) {
+                        StopwatchStatus.READY -> runTimer()
+                        StopwatchStatus.RUNNING -> pauseTimer()
+                        StopwatchStatus.PAUSED -> runTimer()
+                        StopwatchStatus.ENDED -> newSession()
+                    }
+                }
+            )
+            TimerActionButton(
+                icon = Icons.Rounded.Stop,
+                label = stringResource(R.string.stopwatch_end),
+                enabled = status == StopwatchStatus.RUNNING || status == StopwatchStatus.PAUSED,
+                filled = false,
+                onClick = { endTimer() }
             )
         }
     }
+}
+
+@Composable
+private fun TimerRing(
+    modifier: Modifier,
+    progress: Float,
+    dimmed: Boolean,
+    content: @Composable () -> Unit
+) {
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val activeColor = MaterialTheme.colorScheme.primary
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 14.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val topLeft = Offset(inset, inset)
+
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx)
+            )
+
+            if (progress > 0f) {
+                drawArc(
+                    color = if (dimmed) activeColor.copy(alpha = 0.4f) else activeColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun TimerActionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    filled: Boolean,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            shape = CircleShape,
+            modifier = Modifier.size(88.dp),
+            contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (filled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+                contentColor = if (filled) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            )
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+// Always uses ASCII (English) digits, format 00:00:00
+private fun formatElapsed(ms: Long): String {
+    val totalSeconds = ms / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
 }
