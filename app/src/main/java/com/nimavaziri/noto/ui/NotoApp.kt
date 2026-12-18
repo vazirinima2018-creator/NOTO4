@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WbSunny
 import com.nimavaziri.noto.reminder.TaskReminderScheduler
 import java.time.LocalTime
@@ -140,6 +141,7 @@ fun NotoApp(
     var creatingNewNote by rememberSaveable { mutableStateOf(false) }
     var starterPrefillTitle by rememberSaveable { mutableStateOf("") }
     var starterPrefillBody by rememberSaveable { mutableStateOf("") }
+    var showStopwatch by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -222,11 +224,47 @@ fun NotoApp(
             )
         },
         floatingActionButton = {
-            if (!creatingNewNote && editingNote == null) {
+            if (!creatingNewNote && editingNote == null && !showStopwatch) {
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (showAddChooser) {
+                        Surface(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 50.dp)
+                                .clickable {
+                                    showAddChooser = false
+                                    showStopwatch = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    stringResource(R.string.action_start_activity),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Timer, null, Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (showAddChooser) {
                         Surface(
                             modifier = Modifier
@@ -365,6 +403,12 @@ fun NotoApp(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
             when {
+                showStopwatch -> {
+                    ActivityStopwatchScreen(
+                        isPersian = isPersian,
+                        onClose = { showStopwatch = false }
+                    )
+                }
                 creatingNewNote || editingNote != null -> {
                     NoteEditorScreen(
                         existing = editingNote,
