@@ -1,10 +1,12 @@
 package com.nimavaziri.noto.data.local
+
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+
 @Database(
     entities = [
         ProjectEntity::class,
@@ -17,14 +19,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PodcastFeedEntity::class,
         PodcastEpisodeEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class NotoDatabase : RoomDatabase() {
+
     abstract fun notoDao(): NotoDao
+
     companion object {
         @Volatile
         private var instance: NotoDatabase? = null
+
         /** Preserves all existing v1 user tasks/notes/projects when upgrading to v2 on-device. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -64,6 +69,7 @@ abstract class NotoDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_finance_transactions_date_iso` ON `finance_transactions` (`date_iso`)")
             }
         }
+
         /** Adds preview-parity fields without touching or deleting any existing user row. */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -74,6 +80,73 @@ abstract class NotoDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `tasks` ADD COLUMN `priority` TEXT NOT NULL DEFAULT 'MEDIUM'")
             }
         }
+
+        /**
+         * Repairs databases upgraded from v3: creates the tables and indexes that earlier
+         * migrations never created. Uses IF NOT EXISTS, so existing tables and rows are never
+         * dropped or changed.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `podcast_feeds` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `feedUrl` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `lastFetchedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `podcast_episodes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `feed_id` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `audioUrl` TEXT NOT NULL,
+                        `publishedText` TEXT NOT NULL,
+                        `localFilePath` TEXT,
+                        `localBytes` INTEGER NOT NULL,
+                        FOREIGN KEY(`feed_id`) REFERENCES `podcast_feeds`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_podcast_episodes_feed_id` ON `podcast_episodes` (`feed_id`)")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_project_id` ON `notes` (`project_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_updated_at` ON `notes` (`updated_at`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_due_date_iso` ON `tasks` (`due_date_iso`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_project_id` ON `tasks` (`project_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_related_note_id` ON `tasks` (`related_note_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_is_completed` ON `tasks` (`is_completed`)")
+
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `normalized_search` TEXT NOT NULL,
+                        content=`notes`
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS `tasks_fts` USING FTS4(
+                        `title` TEXT NOT NULL,
+                        `normalized_title` TEXT NOT NULL,
+                        content=`tasks`
+                    )
+                    """.trimIndent()
+                )
+                // Fill the search tables from the existing notes and tasks.
+                db.execSQL("INSERT INTO `notes_fts`(`notes_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `tasks_fts`(`tasks_fts`) VALUES('rebuild')")
+            }
+        }
+
         fun getInstance(context: Context): NotoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -81,7 +154,7 @@ abstract class NotoDatabase : RoomDatabase() {
                     NotoDatabase::class.java,
                     "noto_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
