@@ -232,3 +232,11 @@ jobs:
             echo "به دلیل تنظیم مجوز مخزن، صفحه‌ی Release ساخته نشد؛ اما هر دو فایل ۶۴ و ۳۲ بیت را همین الان می‌توانید از بخش **Artifacts** در پایین همین صفحه دانلود کنید."
             echo "برای ساخت خودکار لینک مستقیم بدون زیپ، در Settings -> Actions -> General گزینه‌ی Read and write permissions را فعال کنید."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Room schemas (for migration tests)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: NOTO-room-schemas
+          path: app/schemas
+          if-no-files-found: ignore
+          retention-days: 30
