@@ -17,14 +17,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InterestItemEntity::class,
         FinanceTransactionEntity::class,
         PodcastFeedEntity::class,
-        PodcastEpisodeEntity::class
+        PodcastEpisodeEntity::class,
+        ActivitySessionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class NotoDatabase : RoomDatabase() {
-
     abstract fun notoDao(): NotoDao
+    abstract fun activitySessionDao(): ActivitySessionDao
 
     companion object {
         @Volatile
@@ -114,14 +115,12 @@ abstract class NotoDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_podcast_episodes_feed_id` ON `podcast_episodes` (`feed_id`)")
-
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_project_id` ON `notes` (`project_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_updated_at` ON `notes` (`updated_at`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_due_date_iso` ON `tasks` (`due_date_iso`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_project_id` ON `tasks` (`project_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_related_note_id` ON `tasks` (`related_note_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_is_completed` ON `tasks` (`is_completed`)")
-
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(
@@ -147,6 +146,29 @@ abstract class NotoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds the activity_sessions table for the activity stopwatch.
+         * Only creates a new table. Existing tables and rows are not changed.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `activity_sessions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `activity_name` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `started_at_utc_millis` INTEGER NOT NULL,
+                        `last_resumed_at_utc_millis` INTEGER NOT NULL,
+                        `accumulated_ms` INTEGER NOT NULL,
+                        `ended_at_utc_millis` INTEGER,
+                        `time_zone_id` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): NotoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -154,7 +176,7 @@ abstract class NotoDatabase : RoomDatabase() {
                     NotoDatabase::class.java,
                     "noto_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }
