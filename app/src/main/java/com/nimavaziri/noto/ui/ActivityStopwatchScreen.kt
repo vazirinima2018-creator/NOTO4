@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +69,7 @@ private val presetActivityIds = listOf(
 @Composable
 fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var activityName by remember { mutableStateOf("") }
     var status by remember { mutableStateOf(StopwatchStatus.READY) }
@@ -89,6 +92,7 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
     }
 
     fun runTimer() {
+        keyboardController?.hide()
         focusManager.clearFocus()
         val now = SystemClock.elapsedRealtime()
         segmentStartMs = now
@@ -146,6 +150,7 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -224,26 +229,26 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
             modifier = Modifier.padding(top = 16.dp)
         )
 
-        // Circular timer (takes the remaining space, so it shrinks when the keyboard is open)
-        BoxWithConstraints(
+        // Circular timer: fixed size, so the time is always fully visible
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(top = 20.dp),
             contentAlignment = Alignment.Center
         ) {
-            val ringSize = minOf(minOf(maxWidth, maxHeight), 300.dp) * 0.92f
             TimerRing(
-                modifier = Modifier.size(ringSize),
+                modifier = Modifier.size(260.dp),
                 progress = progress,
                 dimmed = status == StopwatchStatus.PAUSED
             ) {
                 Text(
                     text = "\u200E" + formatElapsed(elapsedMs),
-                    style = MaterialTheme.typography.displayMedium,
+                    style = MaterialTheme.typography.displaySmall,
                     fontSize = 40.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center
                 )
             }
@@ -257,14 +262,15 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 16.dp)
                 .heightIn(min = 24.dp)
         )
 
-        // Fixed bottom buttons (always visible)
+        // Bottom buttons (always visible, scroll with the page)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 16.dp),
+                .padding(top = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top
         ) {
