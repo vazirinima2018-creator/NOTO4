@@ -1,6 +1,5 @@
 package com.nimavaziri.noto.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -50,10 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nimavaziri.noto.R
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
+import com.nimavaziri.noto.data.local.NotoDatabase
+import com.nimavaziri.noto.data.repository.ActivitySessionRepository
 import java.util.Locale
 import kotlinx.coroutines.delay
-
-private enum class StopwatchStatus { READY, RUNNING, PAUSED, ENDED }
+import kotlinx.coroutines.launch
 
 private const val HOUR_MS = 3_600_000L
 
@@ -68,81 +71,146 @@ private val presetActivityIds = listOf(
 
 @Composable
 fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val repository = remember(context) {
+        ActivitySessionRepository(NotoDatabase.getInstance(context).activitySessionDao())
+    }
 
     var activityName by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf(StopwatchStatus.READY) }
-    var accumulatedMs by remember { mutableStateOf(0L) }
-    var segmentStartMs by remember { mutableStateOf(0L) }
-    var nowMs by remember { mutableStateOf(0L) }
+    // The unfinished session (running or paused) from the database, or null.
+    var openSession by remember { mutableStateOf<ActivitySessionEntity?>(null) }
+    // Final total of the last session that was ended in this screen.
+    var endedMs by remember { mutableStateOf(0L) }
+    var savedMessage by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var tickMs by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    val session = openSession
+    val isRunning = session?.status == ActivitySessionRepository.STATUS_RUNNING
+    val hasOpen = session != null
+
+    // Restore an unfinished session (running or paused) when the screen opens.
+    LaunchedEffect(Unit) {
+        val restored = repository.getOpenSession()
+        if (restored != null) {
+            openSession = restored
+            activityName = restored.activityName
+        }
+        tickMs = System.currentTimeMillis()
+        loaded = true
+    }
 
     // Refresh the display only while the timer is running.
-    LaunchedEffect(status) {
-        while (status == StopwatchStatus.RUNNING) {
-            nowMs = SystemClock.elapsedRealtime()
+    LaunchedEffect(isRunning) {
+        while (isRunning) {
+            tickMs = System.currentTimeMillis()
             delay(250L)
         }
     }
 
-    val elapsedMs = if (status == StopwatchStatus.RUNNING) {
-        accumulatedMs + (nowMs - segmentStartMs)
-    } else {
-        accumulatedMs
-    }
+    val elapsedMs = if (session != null) repository.elapsedMs(session, tickMs) else endedMs
 
-    fun runTimer() {
-        keyboardController?.hide()
-        focusManager.clearFocus()
-        val now = SystemClock.elapsedRealtime()
-        segmentStartMs = now
-        nowMs = now
-        status = StopwatchStatus.RUNNING
-    }
-
-    fun pauseTimer() {
-        val now = SystemClock.elapsedRealtime()
-        accumulatedMs += now - segmentStartMs
-        nowMs = now
-        status = StopwatchStatus.PAUSED
-    }
-
-    fun endTimer() {
-        if (status == StopwatchStatus.RUNNING) {
-            val now = SystemClock.elapsedRealtime()
-            accumulatedMs += now - segmentStartMs
-            nowMs = now
+    fun startNew() {
+        val name = activityName.trim()
+        if (busy || name.isEmpty()) return
+        busy = true
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val created = repository.startSession(name, now)
+                tickMs = now
+                endedMs = 0L
+                savedMessage = false
+                openSession = created
+            } finally {
+                busy = false
+            }
         }
-        status = StopwatchStatus.ENDED
     }
 
-    fun newSession() {
-        accumulatedMs = 0L
-        runTimer()
+    fun pauseSession() {
+        val current = openSession ?: return
+        if (busy || current.status != ActivitySessionRepository.STATUS_RUNNING) return
+        busy = true
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                tickMs = now
+                openSession = repository.pauseSession(current, now)
+            } finally {
+                busy = false
+            }
+        }
     }
 
-    val mainEnabled = when (status) {
-        StopwatchStatus.READY -> activityName.isNotBlank()
-        StopwatchStatus.RUNNING -> true
-        StopwatchStatus.PAUSED -> true
-        StopwatchStatus.ENDED -> true
+    fun resumeSession() {
+        val current = openSession ?: return
+        if (busy || current.status != ActivitySessionRepository.STATUS_PAUSED) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        busy = true
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                tickMs = now
+                openSession = repository.resumeSession(current, now)
+            } finally {
+                busy = false
+            }
+        }
     }
 
-    val mainLabelRes = when (status) {
-        StopwatchStatus.READY -> R.string.stopwatch_start
-        StopwatchStatus.RUNNING -> R.string.stopwatch_pause
-        StopwatchStatus.PAUSED -> R.string.stopwatch_resume
-        StopwatchStatus.ENDED -> R.string.stopwatch_start
+    fun endSession() {
+        val current = openSession ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                tickMs = now
+                val ended = repository.endSession(current, now)
+                endedMs = ended.accumulatedMs
+                openSession = null
+                savedMessage = true
+            } finally {
+                busy = false
+            }
+        }
     }
 
-    val mainIcon = if (status == StopwatchStatus.RUNNING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
-
-    val statusRes = when (status) {
-        StopwatchStatus.READY -> R.string.stopwatch_status_ready
-        StopwatchStatus.RUNNING -> R.string.stopwatch_status_running
-        StopwatchStatus.PAUSED -> R.string.stopwatch_status_paused
-        StopwatchStatus.ENDED -> R.string.stopwatch_status_ended
+    fun onMainClick() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        if (session == null) {
+            startNew()
+        } else if (isRunning) {
+            pauseSession()
+        } else {
+            resumeSession()
+        }
     }
+
+    val statusRes = when {
+        session == null && savedMessage -> R.string.stopwatch_status_ended
+        session == null -> R.string.stopwatch_status_ready
+        isRunning -> R.string.stopwatch_status_running
+        else -> R.string.stopwatch_status_paused
+    }
+
+    val mainLabelRes = when {
+        session == null -> R.string.stopwatch_start
+        isRunning -> R.string.stopwatch_pause
+        else -> R.string.stopwatch_resume
+    }
+
+    val mainIcon = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+
+    val mainEnabled = loaded && !busy && (hasOpen || activityName.isNotBlank())
+    val endEnabled = loaded && !busy && hasOpen
 
     val progress = (elapsedMs % HOUR_MS).toFloat() / HOUR_MS.toFloat()
 
@@ -168,29 +236,29 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
             )
             TextButton(
                 onClick = onClose,
-                enabled = status == StopwatchStatus.READY || status == StopwatchStatus.ENDED
+                enabled = !busy
             ) {
                 Text(stringResource(R.string.stopwatch_close))
             }
         }
 
-        // Activity name
+        // Activity name (locked while a session is running or paused)
         OutlinedTextField(
             value = activityName,
             onValueChange = { newValue ->
-                if (status == StopwatchStatus.READY) {
+                if (!hasOpen) {
                     activityName = newValue
                 }
             },
             label = { Text(stringResource(R.string.stopwatch_activity_label)) },
             singleLine = true,
-            readOnly = status != StopwatchStatus.READY,
+            readOnly = hasOpen,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
 
-        // Preset activities (always visible, enabled only before start)
+        // Preset activities (enabled only when no session is open)
         presetActivityIds.chunked(3).forEach { rowItems ->
             Row(
                 modifier = Modifier
@@ -210,7 +278,7 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
                                 style = MaterialTheme.typography.labelMedium
                             )
                         },
-                        enabled = status == StopwatchStatus.READY,
+                        enabled = !hasOpen,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -221,7 +289,7 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
         Text(
             text = stringResource(statusRes),
             style = MaterialTheme.typography.titleMedium,
-            color = if (status == StopwatchStatus.RUNNING) {
+            color = if (isRunning) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,7 +307,7 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
             TimerRing(
                 modifier = Modifier.size(260.dp),
                 progress = progress,
-                dimmed = status == StopwatchStatus.PAUSED
+                dimmed = hasOpen && !isRunning
             ) {
                 Text(
                     text = "\u200E" + formatElapsed(elapsedMs),
@@ -254,9 +322,9 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
             }
         }
 
-        // Saved-later message (space is always reserved so the layout does not jump)
+        // Saved message (space is always reserved so the layout does not jump)
         Text(
-            text = if (status == StopwatchStatus.ENDED) stringResource(R.string.stopwatch_saved_later) else "",
+            text = if (session == null && savedMessage) stringResource(R.string.stopwatch_saved) else "",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -279,21 +347,14 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
                 label = stringResource(mainLabelRes),
                 enabled = mainEnabled,
                 filled = true,
-                onClick = {
-                    when (status) {
-                        StopwatchStatus.READY -> runTimer()
-                        StopwatchStatus.RUNNING -> pauseTimer()
-                        StopwatchStatus.PAUSED -> runTimer()
-                        StopwatchStatus.ENDED -> newSession()
-                    }
-                }
+                onClick = { onMainClick() }
             )
             TimerActionButton(
                 icon = Icons.Rounded.Stop,
                 label = stringResource(R.string.stopwatch_end),
-                enabled = status == StopwatchStatus.RUNNING || status == StopwatchStatus.PAUSED,
+                enabled = endEnabled,
                 filled = false,
-                onClick = { endTimer() }
+                onClick = { endSession() }
             )
         }
     }
