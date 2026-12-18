@@ -235,4 +235,5 @@
     <string name="stopwatch_act_coding">Programming</string>
     <string name="stopwatch_act_personal">Personal work</string>
     <string name="stopwatch_act_university">University study</string>
+        <string name="stopwatch_saved">Session saved</string>
 </resources>
