@@ -216,4 +216,23 @@
     <string name="action_search_short">جستجو</string>
     <string name="appearance_warm_paper">ظاهر (Warm Paper + Forest Teal)</string>
         <string name="splash_slogan">همه‌چی سر جای خودش</string>
+        <string name="action_start_activity">شروع فعالیت</string>
+    <string name="stopwatch_title">کرونومتر فعالیت</string>
+    <string name="stopwatch_activity_label">نام فعالیت</string>
+    <string name="stopwatch_start">شروع</string>
+    <string name="stopwatch_pause">توقف موقت</string>
+    <string name="stopwatch_resume">ادامه</string>
+    <string name="stopwatch_end">پایان</string>
+    <string name="stopwatch_close">بستن</string>
+    <string name="stopwatch_status_ready">آماده</string>
+    <string name="stopwatch_status_running">فعال</string>
+    <string name="stopwatch_status_paused">متوقف</string>
+    <string name="stopwatch_status_ended">پایان‌یافته</string>
+    <string name="stopwatch_saved_later">ذخیره‌سازی در گام بعدی اضافه می‌شود.</string>
+    <string name="stopwatch_act_reading">مطالعه</string>
+    <string name="stopwatch_act_language">زبان‌آموزی</string>
+    <string name="stopwatch_act_sport">ورزش</string>
+    <string name="stopwatch_act_coding">برنامه‌نویسی</string>
+    <string name="stopwatch_act_personal">کار شخصی</string>
+    <string name="stopwatch_act_university">مطالعه دانشگاهی</string>
 </resources>
