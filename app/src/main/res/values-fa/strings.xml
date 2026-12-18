@@ -235,4 +235,5 @@
     <string name="stopwatch_act_coding">برنامه‌نویسی</string>
     <string name="stopwatch_act_personal">کار شخصی</string>
     <string name="stopwatch_act_university">مطالعه دانشگاهی</string>
+        <string name="stopwatch_saved">جلسه ذخیره شد</string>
 </resources>
