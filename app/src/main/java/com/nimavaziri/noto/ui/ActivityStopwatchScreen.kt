@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +68,7 @@ private val presetActivityIds = listOf(
 fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
     val focusManager = LocalFocusManager.current
 
-    var activityName by rememberSaveable { mutableStateOf("") }
+    var activityName by remember { mutableStateOf("") }
     var status by remember { mutableStateOf(StopwatchStatus.READY) }
     var accumulatedMs by remember { mutableStateOf(0L) }
     var segmentStartMs by remember { mutableStateOf(0L) }
@@ -173,7 +172,11 @@ fun ActivityStopwatchScreen(isPersian: Boolean, onClose: () -> Unit) {
         // Activity name
         OutlinedTextField(
             value = activityName,
-            onValueChange = { if (status == StopwatchStatus.READY) activityName = it },
+            onValueChange = { newValue ->
+                if (status == StopwatchStatus.READY) {
+                    activityName = newValue
+                }
+            },
             label = { Text(stringResource(R.string.stopwatch_activity_label)) },
             singleLine = true,
             readOnly = status != StopwatchStatus.READY,
