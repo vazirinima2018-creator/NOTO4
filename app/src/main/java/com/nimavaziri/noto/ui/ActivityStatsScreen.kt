@@ -67,9 +67,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nimavaziri.noto.NotoDatabase
 import com.nimavaziri.noto.R
+import com.nimavaziri.noto.data.local.ActivitySessionDao
 import com.nimavaziri.noto.data.local.ActivitySessionEntity
+import com.nimavaziri.noto.data.local.NotoDatabase
 import com.nimavaziri.noto.domain.stats.ActivityRecord
 import com.nimavaziri.noto.domain.stats.ActivityStats
 import com.nimavaziri.noto.domain.stats.ActivityTotal
@@ -135,8 +136,8 @@ fun ActivityStatsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val dao = remember { NotoDatabase.getInstance(context).activitySessionDao() }
-    val sessions: List<ActivitySessionEntity> by dao.getAllSessionsFlow().collectAsStateWithLifecycle(initialValue = emptyList<ActivitySessionEntity>())
+    val dao: ActivitySessionDao = remember(context) { NotoDatabase.getInstance(context).activitySessionDao() }
+    val sessions: List<ActivitySessionEntity> by dao.getAllSessionsFlow().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val records = remember(sessions) {
         sessions.map { s: ActivitySessionEntity ->
