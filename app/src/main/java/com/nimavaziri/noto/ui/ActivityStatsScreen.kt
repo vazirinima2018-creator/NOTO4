@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -70,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.NotoDatabase
 import com.nimavaziri.noto.R
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.domain.stats.ActivityRecord
 import com.nimavaziri.noto.domain.stats.ActivityStats
 import com.nimavaziri.noto.domain.stats.ActivityTotal
@@ -136,10 +136,10 @@ fun ActivityStatsScreen(
 ) {
     val context = LocalContext.current
     val dao = remember { NotoDatabase.getInstance(context).activitySessionDao() }
-    val sessions by dao.getAllSessionsFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val sessions: List<ActivitySessionEntity> by dao.getAllSessionsFlow().collectAsStateWithLifecycle(initialValue = emptyList<ActivitySessionEntity>())
 
     val records = remember(sessions) {
-        sessions.map { s ->
+        sessions.map { s: ActivitySessionEntity ->
             ActivityRecord(
                 activityName = s.activityName,
                 startedAtUtcMillis = s.startedAtUtcMillis,
@@ -568,7 +568,7 @@ private fun WeeklyBarChart(days: List<DailyTotal>, isPersian: Boolean) {
 
     val maxMs = remember(days) {
         val maxRecorded = days.maxOfOrNull { it.totalMs } ?: 0L
-        maxOf(maxRecorded, 3600_000L * 2) // At least 2h scale for nice look
+        maxOf(maxRecorded, 3600_000L * 2)
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -587,7 +587,6 @@ private fun WeeklyBarChart(days: List<DailyTotal>, isPersian: Boolean) {
                 val barHeight = (d.totalMs.toFloat() / maxMs.toFloat()) * size.height
                 val safeHeight = barHeight.coerceIn(0f, size.height)
 
-                // Background slot track
                 drawLine(
                     color = trackColor,
                     start = Offset(centerX, 0f),
@@ -595,7 +594,6 @@ private fun WeeklyBarChart(days: List<DailyTotal>, isPersian: Boolean) {
                     strokeWidth = barWidth,
                     cap = StrokeCap.Round
                 )
-                // Actual bar value
                 if (safeHeight > 0f) {
                     drawLine(
                         color = barColor,
