@@ -238,4 +238,12 @@
         <string name="stopwatch_saved">Session saved</string>
         <string name="more_stats_title">Activity Analytics</string>
     <string name="more_stats_sub">Time reports, trend charts &amp; daily goals</string>
+        <string name="settings_energy_title">Energy &amp; Time Planning</string>
+    <string name="settings_energy_sub">Define your typical energy levels for smarter task recommendations</string>
+    <string name="energy_morning">Morning (05:00 – 12:00)</string>
+    <string name="energy_afternoon">Afternoon (12:00 – 18:00)</string>
+    <string name="energy_night">Night (18:00 – 05:00)</string>
+    <string name="energy_low">Low</string>
+    <string name="energy_medium">Medium</string>
+    <string name="energy_high">High</string>
 </resources>
