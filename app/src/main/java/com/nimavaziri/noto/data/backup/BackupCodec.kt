@@ -1,4 +1,6 @@
 package com.nimavaziri.noto.data.backup
+
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.data.local.FinanceTransactionEntity
 import com.nimavaziri.noto.data.local.InterestItemEntity
 import com.nimavaziri.noto.data.local.NoteEntity
@@ -8,7 +10,10 @@ import com.nimavaziri.noto.domain.text.PersianNormalizer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-const val CURRENT_BACKUP_SCHEMA_VERSION = 3
+import java.util.TimeZone
+
+const val CURRENT_BACKUP_SCHEMA_VERSION = 4
+
 @Serializable
 data class BackupProjectDto(
     val id: Long,
@@ -18,6 +23,7 @@ data class BackupProjectDto(
     val createdAt: Long,
     val updatedAt: Long
 )
+
 @Serializable
 data class BackupNoteDto(
     val id: Long,
@@ -29,6 +35,7 @@ data class BackupNoteDto(
     val createdAt: Long,
     val updatedAt: Long
 )
+
 @Serializable
 data class BackupTaskDto(
     val id: Long,
@@ -49,6 +56,7 @@ data class BackupTaskDto(
     val createdAt: Long,
     val updatedAt: Long
 )
+
 @Serializable
 data class BackupInterestDto(
     val id: Long,
@@ -63,6 +71,7 @@ data class BackupInterestDto(
     val createdAt: Long,
     val updatedAt: Long
 )
+
 @Serializable
 data class BackupFinanceDto(
     val id: Long,
@@ -73,6 +82,19 @@ data class BackupFinanceDto(
     val dateIso: String,
     val createdAt: Long
 )
+
+@Serializable
+data class BackupActivitySessionDto(
+    val id: Long,
+    val activityName: String,
+    val status: String = "ENDED",
+    val startedAtUtcMillis: Long,
+    val lastResumedAtUtcMillis: Long = 0L,
+    val accumulatedMs: Long = 0L,
+    val endedAtUtcMillis: Long? = null,
+    val timeZoneId: String = "UTC"
+)
+
 @Serializable
 data class NotoBackupPayload(
     val schemaVersion: Int = CURRENT_BACKUP_SCHEMA_VERSION,
@@ -82,8 +104,10 @@ data class NotoBackupPayload(
     val notes: List<BackupNoteDto>,
     val tasks: List<BackupTaskDto>,
     val interests: List<BackupInterestDto> = emptyList(),
-    val finances: List<BackupFinanceDto> = emptyList()
+    val finances: List<BackupFinanceDto> = emptyList(),
+    val activitySessions: List<BackupActivitySessionDto> = emptyList()
 )
+
 data class BackupPreview(
     val schemaVersion: Int,
     val projectCount: Int,
@@ -92,28 +116,35 @@ data class BackupPreview(
     val interestCount: Int,
     val financeCount: Int,
     val linkedTaskNotePairs: Int,
-    val payload: NotoBackupPayload
+    val payload: NotoBackupPayload,
+    val activitySessionCount: Int = 0
 )
+
 data class DecodedEntities(
     val projects: List<ProjectEntity>,
     val notes: List<NoteEntity>,
     val tasks: List<TaskEntity>,
     val interests: List<InterestItemEntity>,
-    val finances: List<FinanceTransactionEntity>
+    val finances: List<FinanceTransactionEntity>,
+    val activitySessions: List<ActivitySessionEntity> = emptyList()
 )
+
 object BackupCodec {
+
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+
     fun encodeJson(
         projects: List<ProjectEntity>,
         notes: List<NoteEntity>,
         tasks: List<TaskEntity>,
         interests: List<InterestItemEntity> = emptyList(),
         finances: List<FinanceTransactionEntity> = emptyList(),
-        exportedAtUtcMillis: Long = System.currentTimeMillis()
+        exportedAtUtcMillis: Long = System.currentTimeMillis(),
+        activitySessions: List<ActivitySessionEntity> = emptyList()
     ): String {
         val payload = NotoBackupPayload(
             schemaVersion = CURRENT_BACKUP_SCHEMA_VERSION,
@@ -170,25 +201,59 @@ object BackupCodec {
                     dateIso = it.dateIso,
                     createdAt = it.createdAt
                 )
-            }
+            },
+            activitySessions = activitySessions.map { it.toExportDto(exportedAtUtcMillis) }
         )
         return json.encodeToString(payload)
     }
+
+    /**
+     * Converts a saved session to a backup entry.
+     * A running or paused session is exported as ENDED at export time.
+     * The session on the device is not changed.
+     */
+    private fun ActivitySessionEntity.toExportDto(exportedAtUtcMillis: Long): BackupActivitySessionDto {
+        val elapsed = if (status == "RUNNING") {
+            accumulatedMs + (exportedAtUtcMillis - lastResumedAtUtcMillis).coerceAtLeast(0L)
+        } else {
+            accumulatedMs
+        }
+        val endedAt = if (status == "ENDED") {
+            (endedAtUtcMillis ?: exportedAtUtcMillis)
+        } else {
+            exportedAtUtcMillis
+        }
+        return BackupActivitySessionDto(
+            id = id,
+            activityName = activityName,
+            status = "ENDED",
+            startedAtUtcMillis = startedAtUtcMillis,
+            lastResumedAtUtcMillis = lastResumedAtUtcMillis,
+            accumulatedMs = elapsed,
+            endedAtUtcMillis = endedAt,
+            timeZoneId = timeZoneId
+        )
+    }
+
     fun validateAndPreview(rawJson: String): Result<BackupPreview> = runCatching {
         require(rawJson.isNotBlank()) { "Backup file is empty." }
+
         val payload = json.decodeFromString<NotoBackupPayload>(rawJson)
         require(payload.schemaVersion in 1..CURRENT_BACKUP_SCHEMA_VERSION) {
             "Unsupported backup schema version: ${payload.schemaVersion}"
         }
+
         val projectIds = payload.projects.map {
             require(it.id > 0 && it.name.isNotBlank()) { "Invalid project entry in backup." }
             it.id
         }.toSet()
+
         val cleanedNotes = payload.notes.map { n ->
             require(n.id > 0) { "Invalid note ID in backup." }
             n.copy(projectId = n.projectId?.takeIf { it in projectIds })
         }
         val noteIds = cleanedNotes.map { it.id }.toSet()
+
         val cleanedTasks = payload.tasks.map { t ->
             require(t.id > 0 && t.title.isNotBlank()) { "Task title is required in backup." }
             t.copy(
@@ -196,7 +261,18 @@ object BackupCodec {
                 relatedNoteId = t.relatedNoteId?.takeIf { it in noteIds }
             )
         }
-        val sanitized = payload.copy(notes = cleanedNotes, tasks = cleanedTasks)
+
+        // Sessions with no name or no valid start time are skipped.
+        val cleanedSessions = payload.activitySessions.filter {
+            it.activityName.isNotBlank() && it.startedAtUtcMillis > 0L
+        }
+
+        val sanitized = payload.copy(
+            notes = cleanedNotes,
+            tasks = cleanedTasks,
+            activitySessions = cleanedSessions
+        )
+
         BackupPreview(
             schemaVersion = sanitized.schemaVersion,
             projectCount = sanitized.projects.size,
@@ -205,13 +281,16 @@ object BackupCodec {
             interestCount = sanitized.interests.size,
             financeCount = sanitized.finances.size,
             linkedTaskNotePairs = sanitized.tasks.count { it.relatedNoteId != null },
-            payload = sanitized
+            payload = sanitized,
+            activitySessionCount = sanitized.activitySessions.size
         )
     }
+
     fun toEntities(payload: NotoBackupPayload): DecodedEntities {
         val projects = payload.projects.map {
             ProjectEntity(it.id, it.name.trim(), it.colorHex, it.description, it.createdAt, it.updatedAt)
         }
+
         val notes = payload.notes.map {
             NoteEntity(
                 id = it.id,
@@ -225,6 +304,7 @@ object BackupCodec {
                 updatedAt = it.updatedAt
             )
         }
+
         val tasks = payload.tasks.map {
             TaskEntity(
                 id = it.id,
@@ -247,6 +327,7 @@ object BackupCodec {
                 updatedAt = it.updatedAt
             )
         }
+
         val interests = payload.interests.map {
             InterestItemEntity(
                 id = it.id,
@@ -262,6 +343,7 @@ object BackupCodec {
                 updatedAt = it.updatedAt
             )
         }
+
         val finances = payload.finances.map {
             FinanceTransactionEntity(
                 id = it.id,
@@ -273,8 +355,25 @@ object BackupCodec {
                 createdAt = it.createdAt
             )
         }
-        return DecodedEntities(projects, notes, tasks, interests, finances)
+
+        // Restored sessions are always ENDED, so no session can start running from a file.
+        val activitySessions = payload.activitySessions.map { s ->
+            val accumulated = s.accumulatedMs.coerceAtLeast(0L)
+            ActivitySessionEntity(
+                id = s.id,
+                activityName = s.activityName.trim(),
+                status = "ENDED",
+                startedAtUtcMillis = s.startedAtUtcMillis,
+                lastResumedAtUtcMillis = s.lastResumedAtUtcMillis,
+                accumulatedMs = accumulated,
+                endedAtUtcMillis = s.endedAtUtcMillis ?: (s.startedAtUtcMillis + accumulated),
+                timeZoneId = s.timeZoneId.ifBlank { TimeZone.getDefault().id }
+            )
+        }
+
+        return DecodedEntities(projects, notes, tasks, interests, finances, activitySessions)
     }
+
     fun exportMarkdown(
         projects: List<ProjectEntity>,
         notes: List<NoteEntity>,
@@ -285,8 +384,10 @@ object BackupCodec {
         val projectMap = projects.associateBy { it.id }
         val noteMap = notes.associateBy { it.id }
         val sb = StringBuilder()
+
         sb.appendLine("# NOTO — خروجی محلی آفلاین")
         sb.appendLine()
+
         sb.appendLine("## کارها (Tasks)")
         if (tasks.isEmpty()) {
             sb.appendLine("_بدون کار_")
@@ -304,6 +405,7 @@ object BackupCodec {
             }
         }
         sb.appendLine()
+
         sb.appendLine("## یادداشت‌ها (Notes)")
         if (notes.isEmpty()) {
             sb.appendLine("_بدون یادداشت_")
@@ -318,6 +420,7 @@ object BackupCodec {
                 sb.appendLine()
             }
         }
+
         if (interests.isNotEmpty()) {
             sb.appendLine("## علاقه‌مندی‌ها (Interests)")
             interests.forEach { item ->
@@ -325,6 +428,7 @@ object BackupCodec {
             }
             sb.appendLine()
         }
+
         if (finances.isNotEmpty()) {
             sb.appendLine("## دخل و خرج (Finance)")
             finances.forEach { tx ->
@@ -333,6 +437,7 @@ object BackupCodec {
             }
             sb.appendLine()
         }
+
         return sb.toString()
     }
 }
