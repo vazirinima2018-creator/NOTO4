@@ -33,26 +33,28 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Icon
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -76,9 +78,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,6 +93,7 @@ import com.nimavaziri.noto.online.OnlineGateway
 import kotlinx.coroutines.launch
 
 enum class MoreDestination {
+    ACTIVITY_STATS,
     AI_HUB,
     PODCAST,
     PROJECTS,
@@ -182,11 +185,16 @@ fun MoreContainerScreen(
     if (destination != null) {
         BackHandler { onSelectDestination(null) }
     }
+
     when (destination) {
         null -> MoreRootList(
             viewModel = viewModel,
             onSelect = onSelectDestination,
             onEditProfile = onEditProfile
+        )
+        MoreDestination.ACTIVITY_STATS -> ActivityStatsScreen(
+            isPersian = isPersian,
+            onBack = { onSelectDestination(null) }
         )
         MoreDestination.AI_HUB -> AiHubScreen(
             onBack = { onSelectDestination(null) }
@@ -282,7 +290,15 @@ private fun MoreRootList(
     val interests by viewModel.interests.collectAsStateWithLifecycle()
     val transactions by viewModel.financeTransactions.collectAsStateWithLifecycle()
     val isPersian = prefs.languageTag.startsWith("fa")
+
     val items = listOf(
+        MoreMenuEntry(
+            MoreDestination.ACTIVITY_STATS,
+            Icons.Rounded.QueryStats,
+            stringResource(R.string.more_stats_title),
+            stringResource(R.string.more_stats_sub),
+            accent = true
+        ),
         MoreMenuEntry(
             MoreDestination.AI_HUB,
             Icons.Rounded.AutoAwesome,
@@ -725,6 +741,7 @@ private fun PodcastScreen(
     var linkError by rememberSaveable { mutableStateOf<ExternalLinkResult?>(null) }
     val totalBytes = episodes.sumOf { it.localBytes }
     val storageFormatted = "%.2f MB".format(totalBytes / (1024.0 * 1024.0))
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -739,7 +756,6 @@ private fun PodcastScreen(
                 )
             }
         }
-        // Primary Castbox external-browser action (available in both offline and online flavors)
         item {
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -811,7 +827,6 @@ private fun PodcastScreen(
                 }
             }
         }
-        // Preserved RSS section
         if (!onlineGateway.isOnlineFlavor) {
             item {
                 OutlinedCard(shape = RoundedCornerShape(16.dp)) {
@@ -1034,6 +1049,7 @@ private fun BackupRestoreScreen(
             }
         }
     }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1142,6 +1158,7 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1283,7 +1300,6 @@ private fun AboutScreen(onBack: () -> Unit) {
                 }
             }
         }
-        // Required offline credit in BOTH English and Persian with exact name "Nima Vaziri"
         item {
             OutlinedCard(
                 shape = RoundedCornerShape(16.dp),
