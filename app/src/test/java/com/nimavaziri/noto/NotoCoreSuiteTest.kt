@@ -1,4 +1,5 @@
 package com.nimavaziri.noto
+
 import com.nimavaziri.noto.data.backup.BackupCodec
 import com.nimavaziri.noto.data.local.FinanceTransactionEntity
 import com.nimavaziri.noto.data.local.InterestItemEntity
@@ -19,7 +20,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
 class NotoCoreSuiteTest {
+
     @Test
     fun persianNormalizer_handlesArabicVariantsDigitsDiacriticsAndZwnj() {
         val arabicVariant = "كِتاب‌خانه يِ شماره ١٢٣"
@@ -28,15 +31,18 @@ class NotoCoreSuiteTest {
             PersianNormalizer.normalizeForSearch(arabicVariant),
             PersianNormalizer.normalizeForSearch(persianQuery)
         )
+
         // ZWNJ ("برنامه‌ریزی") matches spaced ("برنامه ریزی") and compact ("برنامهریزی")
         assertTrue(PersianNormalizer.matchesQuery("برنامه‌ریزی هفتگی", "برنامه ریزی"))
         assertTrue(PersianNormalizer.matchesQuery("برنامه‌ریزی هفتگی", "برنامهریزی"))
         assertEquals("۱۴۰۵/۰۹/۲۰", PersianNormalizer.toPersianDigits("1405/09/20"))
     }
+
     @Test
     fun jalaliCalendar_roundTripsEveryDayAcrossMultipleYearsAndNowruz() {
         assertEquals(JalaliDate(1404, 1, 1), JalaliCalendar.fromLocalDate(LocalDate.of(2025, 3, 21)))
         assertEquals(JalaliDate(1405, 1, 1), JalaliCalendar.fromLocalDate(LocalDate.of(2026, 3, 21)))
+
         val start = LocalDate.of(2023, 1, 1)
         for (offset in 0L..1800L) {
             val greg = start.plusDays(offset)
@@ -45,10 +51,12 @@ class NotoCoreSuiteTest {
             assertEquals("Round-trip mismatch on $greg -> $jalali", greg, back)
         }
     }
+
     @Test
     fun reminderCalculator_preservesOneTimeUtcInstantAndRecurringWallClockAcrossZonesAndDst() {
         val tehran = ZoneId.of("Asia/Tehran")
         val newYork = ZoneId.of("America/New_York")
+
         val oneTimeUtc = ReminderTimeCalculator.computeWallClockInstantUtcMillis(
             dueDateIso = "2027-04-10",
             localHour = 9,
@@ -56,6 +64,7 @@ class NotoCoreSuiteTest {
             zoneId = tehran
         )
         val nowBefore = oneTimeUtc - 3_600_000L
+
         // One-time reminder must NOT silently shift its UTC instant when device zone changes
         val resolvedInNy = ReminderTimeCalculator.resolveScheduledAlarmUtcMillis(
             storedReminderUtcMillis = oneTimeUtc,
@@ -67,6 +76,7 @@ class NotoCoreSuiteTest {
             nowUtcMillis = nowBefore
         )
         assertEquals(oneTimeUtc, resolvedInNy)
+
         // Recurring reminder preserves 09:30 local wall-clock in the active timezone
         val recurringInNy = ReminderTimeCalculator.resolveScheduledAlarmUtcMillis(
             storedReminderUtcMillis = oneTimeUtc,
@@ -84,6 +94,7 @@ class NotoCoreSuiteTest {
             zoneId = newYork
         )
         assertEquals(expectedNyWallClock, recurringInNy)
+
         // US Spring-Forward DST gap (2026-03-08 02:30 does not exist in America/New_York) resolves without crash
         val dstGapInstant = ReminderTimeCalculator.computeWallClockInstantUtcMillis(
             dueDateIso = "2026-03-08",
@@ -92,6 +103,7 @@ class NotoCoreSuiteTest {
             zoneId = newYork
         )
         assertTrue(dstGapInstant > 0L)
+
         // Iranian workweek skips Thursday (2026-12-10) & Friday (2026-12-11) -> Saturday (2026-12-12)
         val wednesday = LocalDate.of(2026, 12, 9)
         val nextWorkday = ReminderTimeCalculator.nextDueDate(
@@ -102,6 +114,7 @@ class NotoCoreSuiteTest {
         )
         assertEquals(LocalDate.of(2026, 12, 12), nextWorkday)
     }
+
     @Test
     fun backupCodec_roundTripsRelationshipsAndRejectsUnsupportedSchema() {
         val projects = listOf(
@@ -168,15 +181,18 @@ class NotoCoreSuiteTest {
                 createdAt = 450L
             )
         )
+
         val rawJson = BackupCodec.encodeJson(projects, notes, tasks, interests, finances, exportedAtUtcMillis = 500L)
         val preview = BackupCodec.validateAndPreview(rawJson).getOrThrow()
-        assertEquals(3, preview.schemaVersion)
+
+        assertEquals(4, preview.schemaVersion)
         assertEquals(1, preview.projectCount)
         assertEquals(1, preview.noteCount)
         assertEquals(1, preview.taskCount)
         assertEquals(1, preview.interestCount)
         assertEquals(1, preview.financeCount)
         assertEquals(1, preview.linkedTaskNotePairs)
+
         val decoded = BackupCodec.toEntities(preview.payload)
         assertEquals(10L, decoded.notes.single().projectId)
         assertEquals(10L, decoded.tasks.single().projectId)
@@ -189,26 +205,31 @@ class NotoCoreSuiteTest {
         assertEquals("خانه", decoded.projects.single().description)
         assertEquals("جدایی نادر از سیمین", decoded.interests.single().title)
         assertEquals(250_000L, decoded.finances.single().amountToman)
+
         val md = BackupCodec.exportMarkdown(decoded.projects, decoded.notes, decoded.tasks, decoded.interests, decoded.finances)
         assertTrue(md.contains("خرید از نانوایی"))
         assertTrue(md.contains("لیست خرید هفتگی"))
         assertTrue(md.contains("جدایی نادر از سیمین"))
         assertTrue(md.contains("250000"))
-        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 3", "\"schemaVersion\": 99")
+
+        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 4", "\"schemaVersion\": 99")
         assertFalse(BackupCodec.validateAndPreview(futureSchemaJson).isSuccess)
     }
+
     @Test
     fun suggestedLinkMatcher_suggestsRelevantNotesWithoutMutatingInput() {
         val notes = listOf(
             LinkCandidate(id = 1, title = "یادداشت جلسه طراحی محصول", body = "بررسی رابط کاربری اندروید"),
             LinkCandidate(id = 2, title = "لیست خرید میوه", body = "سیب و پرتقال")
         )
+
         val suggestions = SuggestedLinkMatcher.suggestNotesForTask(
             taskTitle = "آماده‌کردن خلاصه جلسه طراحی",
             taskProjectId = null,
             currentlyLinkedNoteId = null,
             allNotes = notes
         )
+
         assertNotNull(suggestions)
         assertEquals(1, suggestions.size)
         assertEquals(1L, suggestions.first().id)
