@@ -3,20 +3,36 @@ package com.nimavaziri.noto.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 
 @Dao
-interface ActivitySessionDao {
+abstract class ActivitySessionDao {
 
     @Query("SELECT * FROM activity_sessions WHERE status != 'ENDED' ORDER BY id DESC LIMIT 1")
-    suspend fun getUnfinishedSession(): ActivitySessionEntity?
+    abstract suspend fun getUnfinishedSession(): ActivitySessionEntity?
 
     @Query("SELECT * FROM activity_sessions ORDER BY started_at_utc_millis DESC")
-    suspend fun getAllSessions(): List<ActivitySessionEntity>
+    abstract suspend fun getAllSessions(): List<ActivitySessionEntity>
 
     @Insert
-    suspend fun insertSession(session: ActivitySessionEntity): Long
+    abstract suspend fun insertSession(session: ActivitySessionEntity): Long
 
     @Update
-    suspend fun updateSession(session: ActivitySessionEntity)
+    abstract suspend fun updateSession(session: ActivitySessionEntity)
+
+    @Insert
+    abstract suspend fun insertAllSessions(sessions: List<ActivitySessionEntity>)
+
+    @Query("DELETE FROM activity_sessions")
+    abstract suspend fun deleteAllSessions()
+
+    /** Replaces every saved session. Delete and insert run in one transaction. */
+    @Transaction
+    open suspend fun replaceAllSessions(sessions: List<ActivitySessionEntity>) {
+        deleteAllSessions()
+        if (sessions.isNotEmpty()) {
+            insertAllSessions(sessions)
+        }
+    }
 }
