@@ -371,11 +371,11 @@ fun NotoApp(
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (!showStopwatch) {
-                    ActivityMiniBar(
-                        onExpand = { showStopwatch = true }
-                    )
-                }
+                ActivityMiniBar(
+                    visible = !showStopwatch,
+                    isPersian = isPersian,
+                    onOpenStopwatch = { showStopwatch = true }
+                )
                 NavigationBar(
                     tonalElevation = 0.dp,
                     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
