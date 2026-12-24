@@ -238,4 +238,12 @@
         <string name="stopwatch_saved">جلسه ذخیره شد</string>
         <string name="more_stats_title">آمار و تحلیل فعالیت‌ها</string>
     <string name="more_stats_sub">گزارش زمانی، نمودار روند و هدف روزانه</string>
+        <string name="settings_energy_title">انرژی و زمان‌بندی هوشمند</string>
+    <string name="settings_energy_sub">سطح انرژی معمول خود را در بازه‌های شبانه‌روز مشخص کنید</string>
+    <string name="energy_morning">صبح (۰۵:۰۰ تا ۱۲:۰۰)</string>
+    <string name="energy_afternoon">عصر (۱۲:۰۰ تا ۱۸:۰۰)</string>
+    <string name="energy_night">شب (۱۸:۰۰ تا ۰۵:۰۰)</string>
+    <string name="energy_low">کم</string>
+    <string name="energy_medium">متوسط</string>
+    <string name="energy_high">زیاد</string>
 </resources>
