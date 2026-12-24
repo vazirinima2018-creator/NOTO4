@@ -236,4 +236,6 @@
     <string name="stopwatch_act_personal">Personal work</string>
     <string name="stopwatch_act_university">University study</string>
         <string name="stopwatch_saved">Session saved</string>
+        <string name="more_stats_title">Activity Analytics</string>
+    <string name="more_stats_sub">Time reports, trend charts &amp; daily goals</string>
 </resources>
