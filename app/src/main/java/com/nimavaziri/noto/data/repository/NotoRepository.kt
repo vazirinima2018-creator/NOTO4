@@ -308,18 +308,15 @@ class NotoRepository(
     /* -------- Activity & Focus Session Management -------- */
     suspend fun updateActivitySession(
         id: Long,
-        title: String,
-        category: String,
-        totalDurationMillis: Long
+        activityName: String,
+        accumulatedMs: Long
     ) {
         val sessionDao = activitySessionDao ?: return
         val existing = sessionDao.getSessionById(id) ?: return
         sessionDao.updateSession(
             existing.copy(
-                title = title.trim().ifBlank { existing.title },
-                category = category.trim().ifBlank { existing.category },
-                totalDurationMillis = totalDurationMillis.coerceAtLeast(0L),
-                updatedAt = System.currentTimeMillis()
+                activityName = activityName.trim().ifBlank { existing.activityName },
+                accumulatedMs = accumulatedMs.coerceAtLeast(0L)
             )
         )
     }
@@ -329,20 +326,21 @@ class NotoRepository(
     }
 
     suspend fun recordFocusSession(
-        title: String,
-        category: String,
-        durationMillis: Long
+        activityName: String,
+        durationMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
         val sessionDao = activitySessionDao ?: return 0L
         val now = System.currentTimeMillis()
         val session = ActivitySessionEntity(
-            title = title.trim().ifBlank { "اتاق تمرکز" },
-            category = category.trim().ifBlank { "تمرکز" },
-            startedAtUtcMillis = now - durationMillis,
-            totalDurationMillis = durationMillis.coerceAtLeast(0L),
+            id = 0,
+            activityName = activityName.trim().ifBlank { "اتاق تمرکز" },
             status = "ENDED",
-            createdAt = now,
-            updatedAt = now
+            startedAtUtcMillis = now - durationMillis,
+            lastResumedAtUtcMillis = now,
+            accumulatedMs = durationMillis.coerceAtLeast(0L),
+            endedAtUtcMillis = now,
+            timeZoneId = zoneId.id
         )
         return sessionDao.insertSession(session)
     }
