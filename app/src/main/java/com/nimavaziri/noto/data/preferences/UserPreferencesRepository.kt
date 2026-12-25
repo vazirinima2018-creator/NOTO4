@@ -11,13 +11,13 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "noto_user_preferences")
 
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
-
 enum class EnergyLevel { LOW, MEDIUM, HIGH }
 
 data class UserPreferences(
     val languageTag: String = "fa",
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val showPodcastShortcutOnToday: Boolean = false,
+    val isProUser: Boolean = false,
     val userFullName: String = "مسافر نوتو",
     val userRoleTitle: String = "برنامه‌ریز روزانه",
     val userCity: String = "تهران",
@@ -34,6 +34,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("language_tag")
         val THEME = stringPreferencesKey("theme_preference")
         val PIN_PODCAST = booleanPreferencesKey("pin_podcast_shortcut")
+        val IS_PRO_USER = booleanPreferencesKey("is_pro_user")
         val USER_FULL_NAME = stringPreferencesKey("user_full_name")
         val USER_ROLE = stringPreferencesKey("user_role_title")
         val USER_CITY = stringPreferencesKey("user_city")
@@ -64,6 +65,7 @@ class UserPreferencesRepository(private val context: Context) {
             languageTag = lang,
             theme = theme,
             showPodcastShortcutOnToday = prefs[Keys.PIN_PODCAST] ?: false,
+            isProUser = prefs[Keys.IS_PRO_USER] ?: false,
             userFullName = prefs[Keys.USER_FULL_NAME] ?: "مسافر نوتو",
             userRoleTitle = prefs[Keys.USER_ROLE] ?: "برنامه‌ریز روزانه",
             userCity = prefs[Keys.USER_CITY] ?: "تهران",
@@ -86,6 +88,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setPinPodcast(pinned: Boolean) {
         context.dataStore.edit { it[Keys.PIN_PODCAST] = pinned }
+    }
+
+    suspend fun setProUser(isPro: Boolean) {
+        context.dataStore.edit { it[Keys.IS_PRO_USER] = isPro }
     }
 
     suspend fun setMorningEnergy(level: EnergyLevel) {
