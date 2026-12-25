@@ -38,8 +38,11 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -65,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.BuildConfig
 import com.nimavaziri.noto.R
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.data.preferences.EnergyLevel
 import com.nimavaziri.noto.data.preferences.ThemePreference
 import com.nimavaziri.noto.online.ExternalLinkLauncher
@@ -93,6 +99,7 @@ import com.nimavaziri.noto.online.OnlineGateway
 import kotlinx.coroutines.launch
 
 enum class MoreDestination {
+    FOCUS_ROOM,
     ACTIVITY_STATS,
     AI_HUB,
     PODCAST,
@@ -191,6 +198,11 @@ fun MoreContainerScreen(
             viewModel = viewModel,
             onSelect = onSelectDestination,
             onEditProfile = onEditProfile
+        )
+        MoreDestination.FOCUS_ROOM -> FocusRoomScreen(
+            viewModel = viewModel,
+            isPersian = isPersian,
+            onBack = { onSelectDestination(null) }
         )
         MoreDestination.ACTIVITY_STATS -> ActivityStatsScreen(
             isPersian = isPersian,
@@ -292,6 +304,13 @@ private fun MoreRootList(
     val isPersian = prefs.languageTag.startsWith("fa")
 
     val items = listOf(
+        MoreMenuEntry(
+            MoreDestination.FOCUS_ROOM,
+            Icons.Rounded.HourglassBottom,
+            if (isPersian) "اتاق تمرکز (پومودورو)" else "Focus Room (Pomodoro)",
+            if (isPersian) "تایمر تمرکز عمیق، استراحت و ثبت دستاوردها" else "Deep focus timer, breaks & achievement logging",
+            accent = true
+        ),
         MoreMenuEntry(
             MoreDestination.ACTIVITY_STATS,
             Icons.Rounded.QueryStats,
@@ -1049,7 +1068,6 @@ private fun BackupRestoreScreen(
             }
         }
     }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1158,7 +1176,6 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1216,7 +1233,6 @@ private fun SettingsScreen(
                 )
             }
         }
-
         // Energy & Smart Planning Settings Card
         item {
             OutlinedCard(
@@ -1239,21 +1255,18 @@ private fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-
                     // Morning (05:00 - 12:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_morning),
                         currentLevel = prefs.morningEnergy,
                         onSelectLevel = viewModel::setMorningEnergy
                     )
-
                     // Afternoon (12:00 - 18:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_afternoon),
                         currentLevel = prefs.afternoonEnergy,
                         onSelectLevel = viewModel::setAfternoonEnergy
                     )
-
                     // Night (18:00 - 05:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_night),
@@ -1263,7 +1276,6 @@ private fun SettingsScreen(
                 }
             }
         }
-
         item {
             OutlinedCard(shape = RoundedCornerShape(16.dp)) {
                 Column(
