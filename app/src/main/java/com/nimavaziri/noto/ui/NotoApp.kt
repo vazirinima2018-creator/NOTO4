@@ -568,8 +568,8 @@ fun NotoApp(
                 creatingNewTask = false
                 editingTask = null
             },
-            onSave = { id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority ->
-                viewModel.saveTask(id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority)
+            onSave = { id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority, difficulty ->
+                viewModel.saveTask(id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority, difficulty)
                 creatingNewTask = false
                 editingTask = null
             },
@@ -608,13 +608,14 @@ private fun TaskEditorSheet(
     projects: List<ProjectEntity>,
     notes: List<NoteEntity>,
     onDismiss: () -> Unit,
-    onSave: (Long, String, String?, Int?, Int?, Boolean, RecurrenceRule, Long?, Long?, String, String) -> Unit,
+    onSave: (Long, String, String?, Int?, Int?, Boolean, RecurrenceRule, Long?, Long?, String, String, String) -> Unit,
     onDelete: (Long) -> Unit
 ) {
     val context = LocalContext.current
     var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
     var details by rememberSaveable(existing?.id) { mutableStateOf(existing?.details.orEmpty()) }
     var priority by rememberSaveable(existing?.id) { mutableStateOf(existing?.priority ?: "MEDIUM") }
+    var difficulty by rememberSaveable(existing?.id) { mutableStateOf(existing?.difficulty ?: "MEDIUM") }
     var dueDateIso by rememberSaveable(existing?.id) { mutableStateOf(existing?.dueDateIso) }
     var remHour by rememberSaveable(existing?.id) { mutableStateOf(existing?.reminderLocalHour) }
     var remMinute by rememberSaveable(existing?.id) { mutableStateOf(existing?.reminderLocalMinute) }
@@ -870,6 +871,7 @@ private fun TaskEditorSheet(
                     }
                 }
             }
+            // Task Priority
             item {
                 Text(
                     stringResource(R.string.priority_label),
@@ -907,6 +909,57 @@ private fun TaskEditorSheet(
                                 1.dp,
                                 when {
                                     selected && value == "HIGH" -> MaterialTheme.colorScheme.secondary
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // Task Difficulty (Easy, Medium, Hard)
+            item {
+                Text(
+                    stringResource(R.string.difficulty_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "EASY" to R.string.difficulty_easy,
+                        "MEDIUM" to R.string.difficulty_medium,
+                        "HARD" to R.string.difficulty_hard
+                    ).forEach { (value, labelRes) ->
+                        val selected = difficulty == value
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable { difficulty = value },
+                            shape = RoundedCornerShape(16.dp),
+                            color = when {
+                                selected -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            contentColor = when {
+                                selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
                                     selected -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.outlineVariant
                                 }
@@ -1061,7 +1114,8 @@ private fun TaskEditorSheet(
                                 projectId,
                                 relatedNoteId,
                                 details,
-                                priority
+                                priority,
+                                difficulty
                             )
                         },
                         enabled = title.isNotBlank(),
