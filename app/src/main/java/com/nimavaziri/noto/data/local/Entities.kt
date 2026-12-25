@@ -1,10 +1,12 @@
 package com.nimavaziri.noto.data.local
+
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
+
 @Entity(tableName = "projects")
 data class ProjectEntity(
     @PrimaryKey(autoGenerate = true)
@@ -16,6 +18,7 @@ data class ProjectEntity(
     val createdAt: Long,
     val updatedAt: Long
 )
+
 @Entity(
     tableName = "notes",
     foreignKeys = [
@@ -47,6 +50,7 @@ data class NoteEntity(
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long
 )
+
 @Fts4(contentEntity = NoteEntity::class)
 @Entity(tableName = "notes_fts")
 data class NoteFtsEntity(
@@ -55,6 +59,7 @@ data class NoteFtsEntity(
     @ColumnInfo(name = "normalized_search")
     val normalizedSearch: String
 )
+
 @Entity(
     tableName = "tasks",
     foreignKeys = [
@@ -87,6 +92,8 @@ data class TaskEntity(
     val details: String = "",
     @ColumnInfo(name = "priority", defaultValue = "'MEDIUM'")
     val priority: String = "MEDIUM",
+    @ColumnInfo(name = "difficulty", defaultValue = "'MEDIUM'")
+    val difficulty: String = "MEDIUM",
     @ColumnInfo(name = "is_completed")
     val isCompleted: Boolean = false,
     @ColumnInfo(name = "due_date_iso")
@@ -116,6 +123,7 @@ data class TaskEntity(
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long
 )
+
 @Fts4(contentEntity = TaskEntity::class)
 @Entity(tableName = "tasks_fts")
 data class TaskFtsEntity(
@@ -123,6 +131,7 @@ data class TaskFtsEntity(
     @ColumnInfo(name = "normalized_title")
     val normalizedTitle: String
 )
+
 /**
  * 100% Offline User Interests stored locally in Room/SQLite:
  * Categories: MOVIE_SERIES, SPORTS, READING, GAMING
@@ -136,11 +145,11 @@ data class InterestItemEntity(
     val id: Long = 0,
     val category: String, // MOVIE_SERIES | SPORTS | READING | GAMING
     val title: String,
-    val subtitle: String = "", // e.g., سریال • فصل ۲ | نویسنده | پلتفرم PS5
+    val subtitle: String = "",
     val status: String = "PLANNED", // PLANNED | ACTIVE | DONE
     val rating: Int = 0, // 0..5 stars
     @ColumnInfo(name = "metric_minutes")
-    val metricMinutes: Int = 0, // Duration in minutes for Sports or pages read
+    val metricMinutes: Int = 0,
     @ColumnInfo(name = "date_iso")
     val dateIso: String,
     val notes: String = "",
@@ -149,6 +158,7 @@ data class InterestItemEntity(
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long
 )
+
 /**
  * Simple 100% Offline Financial Manager (دخل و خرج) stored locally in Room/SQLite.
  */
@@ -169,6 +179,7 @@ data class FinanceTransactionEntity(
     @ColumnInfo(name = "created_at")
     val createdAt: Long
 )
+
 /** Optional offline-cached podcast feed metadata (never required for core tasks/notes). */
 @Entity(tableName = "podcast_feeds")
 data class PodcastFeedEntity(
@@ -179,6 +190,7 @@ data class PodcastFeedEntity(
     val description: String = "",
     val lastFetchedAt: Long
 )
+
 @Entity(
     tableName = "podcast_episodes",
     foreignKeys = [
