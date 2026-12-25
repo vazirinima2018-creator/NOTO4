@@ -1,4 +1,5 @@
 package com.nimavaziri.noto.ui
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -12,6 +13,7 @@ import com.nimavaziri.noto.data.local.PodcastEpisodeEntity
 import com.nimavaziri.noto.data.local.PodcastFeedEntity
 import com.nimavaziri.noto.data.local.ProjectEntity
 import com.nimavaziri.noto.data.local.TaskEntity
+import com.nimavaziri.noto.data.preferences.EnergyLevel
 import com.nimavaziri.noto.data.preferences.ThemePreference
 import com.nimavaziri.noto.data.preferences.UserPreferences
 import com.nimavaziri.noto.data.preferences.UserPreferencesRepository
@@ -30,38 +32,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
 class NotoViewModel(
     private val app: Application,
     private val repository: NotoRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val onlineGateway: OnlineGateway
 ) : AndroidViewModel(app) {
+
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+
     val projects: StateFlow<List<ProjectEntity>> = repository.projects
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val notes: StateFlow<List<NoteEntity>> = repository.notes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val recentNotes: StateFlow<List<NoteEntity>> = repository.recentNotes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val tasks: StateFlow<List<TaskEntity>> = repository.tasks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val interests: StateFlow<List<InterestItemEntity>> = repository.interests
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val financeTransactions: StateFlow<List<FinanceTransactionEntity>> = repository.financeTransactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val podcastFeeds: StateFlow<List<PodcastFeedEntity>> = repository.podcastFeeds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val podcastEpisodes: StateFlow<List<PodcastEpisodeEntity>> = repository.podcastEpisodes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
     private val _searchResults = MutableStateFlow<List<UnifiedSearchResult>>(emptyList())
     val searchResults: StateFlow<List<UnifiedSearchResult>> = _searchResults.asStateFlow()
+
     private val _backupPreview = MutableStateFlow<BackupPreview?>(null)
     val backupPreview: StateFlow<BackupPreview?> = _backupPreview.asStateFlow()
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
     init {
         // Seed friendly local starter items on very first install (100% offline in Room/SQLite)
         viewModelScope.launch {
@@ -91,11 +108,15 @@ class NotoViewModel(
             }
         }
     }
+
     fun clearStatusMessage() {
         _statusMessage.value = null
     }
+
     fun todayIso(): String = LocalDate.now(ZoneId.systemDefault()).toString()
+
     fun quickAddTodayTask(title: String) = quickAddTask(title, todayIso())
+
     fun quickAddTask(title: String, dueDateIso: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
@@ -112,6 +133,7 @@ class NotoViewModel(
             )
         }
     }
+
     fun saveTask(
         id: Long = 0,
         title: String,
@@ -147,8 +169,10 @@ class NotoViewModel(
             }
         }
     }
+
     fun sendTestNotification(message: String): Boolean =
         TaskReminderScheduler.sendImmediateTestNotification(app, message)
+
     fun toggleTaskCompleted(task: TaskEntity) {
         viewModelScope.launch {
             val nextCompleted = !task.isCompleted
@@ -163,17 +187,20 @@ class NotoViewModel(
             }
         }
     }
+
     fun deleteTask(taskId: Long) {
         viewModelScope.launch {
             TaskReminderScheduler.cancel(app, taskId)
             repository.deleteTask(taskId)
         }
     }
+
     fun linkTaskToNote(taskId: Long, noteId: Long?) {
         viewModelScope.launch {
             repository.linkTaskAndNote(taskId, noteId)
         }
     }
+
     fun saveNote(
         id: Long = 0,
         title: String,
@@ -189,24 +216,30 @@ class NotoViewModel(
             onSaved(savedId)
         }
     }
+
     fun deleteNote(noteId: Long) {
         viewModelScope.launch {
             repository.deleteNote(noteId)
         }
     }
+
     fun saveProject(name: String, colorHex: String?) = saveProject(0, name, colorHex, "")
+
     fun saveProject(id: Long, name: String, colorHex: String?, description: String) {
         if (name.isBlank()) return
         viewModelScope.launch {
             repository.saveProject(id, name, colorHex, description)
         }
     }
+
     fun deleteProject(projectId: Long) {
         viewModelScope.launch {
             repository.deleteProject(projectId)
         }
     }
+
     /* -------- Interests & Simple Finance Manager -------- */
+
     fun addInterest(
         category: String,
         title: String,
@@ -229,39 +262,61 @@ class NotoViewModel(
             )
         }
     }
+
     fun cycleInterestStatus(item: InterestItemEntity) {
         viewModelScope.launch { repository.cycleInterestStatus(item) }
     }
+
     fun updateInterestRating(item: InterestItemEntity, rating: Int) {
         viewModelScope.launch { repository.updateInterestRating(item, rating) }
     }
+
     fun deleteInterest(id: Long) {
         viewModelScope.launch { repository.deleteInterestItem(id) }
     }
+
     fun addFinanceTransaction(type: String, amountToman: Long, category: String, title: String) {
         if (amountToman <= 0L) return
         viewModelScope.launch {
             repository.addFinanceTransaction(type, amountToman, category, title, todayIso())
         }
     }
+
     fun deleteFinanceTransaction(id: Long) {
         viewModelScope.launch { repository.deleteFinanceTransaction(id) }
     }
+
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
         viewModelScope.launch {
             _searchResults.value = repository.searchAll(query)
         }
     }
+
     fun setLanguage(tag: String) {
         viewModelScope.launch { preferencesRepository.setLanguage(tag) }
     }
+
     fun setTheme(theme: ThemePreference) {
         viewModelScope.launch { preferencesRepository.setTheme(theme) }
     }
+
     fun setPinPodcast(pinned: Boolean) {
         viewModelScope.launch { preferencesRepository.setPinPodcast(pinned) }
     }
+
+    fun setMorningEnergy(level: EnergyLevel) {
+        viewModelScope.launch { preferencesRepository.setMorningEnergy(level) }
+    }
+
+    fun setAfternoonEnergy(level: EnergyLevel) {
+        viewModelScope.launch { preferencesRepository.setAfternoonEnergy(level) }
+    }
+
+    fun setNightEnergy(level: EnergyLevel) {
+        viewModelScope.launch { preferencesRepository.setNightEnergy(level) }
+    }
+
     fun updateUserProfile(
         fullName: String,
         roleTitle: String,
@@ -274,16 +329,21 @@ class NotoViewModel(
             preferencesRepository.updateUserProfile(fullName, roleTitle, city, bioMotto, avatarId, auraId)
         }
     }
+
     suspend fun buildJsonBackup(): String = repository.exportJsonBackup()
+
     suspend fun buildMarkdownExport(): String = repository.exportMarkdown()
+
     fun inspectBackupJson(rawJson: String) {
         repository.previewBackup(rawJson)
             .onSuccess { _backupPreview.value = it }
             .onFailure { _statusMessage.value = it.message ?: "Invalid backup file" }
     }
+
     fun dismissBackupPreview() {
         _backupPreview.value = null
     }
+
     fun confirmRestoreBackup(replaceExisting: Boolean) {
         val preview = _backupPreview.value ?: return
         viewModelScope.launch {
@@ -294,6 +354,7 @@ class NotoViewModel(
             _statusMessage.value = "OK"
         }
     }
+
     fun fetchPodcastRss(feedUrl: String) {
         if (!onlineGateway.isOnlineFlavor || feedUrl.isBlank()) return
         viewModelScope.launch {
@@ -309,6 +370,7 @@ class NotoViewModel(
                 .onFailure { _statusMessage.value = it.message ?: "RSS error" }
         }
     }
+
     fun downloadEpisode(episode: PodcastEpisodeEntity) {
         if (!onlineGateway.isOnlineFlavor) return
         viewModelScope.launch {
@@ -319,12 +381,14 @@ class NotoViewModel(
                 .onFailure { _statusMessage.value = it.message ?: "Download error" }
         }
     }
+
     fun deleteDownloadedEpisode(episode: PodcastEpisodeEntity) {
         viewModelScope.launch {
             onlineGateway.deleteLocalEpisodeFile(episode.localFilePath)
             repository.markEpisodeDownloaded(episode.id, null, 0L)
         }
     }
+
     class Factory(
         private val app: Application,
         private val repository: NotoRepository,
