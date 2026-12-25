@@ -250,4 +250,10 @@
     <string name="difficulty_easy">Easy</string>
     <string name="difficulty_medium">Medium</string>
     <string name="difficulty_hard">Hard</string>
+        <string name="smart_planner_card_title">Recommended for Now</string>
+    <string name="smart_planner_card_subtitle_morning">Morning focus • %s Energy</string>
+    <string name="smart_planner_card_subtitle_afternoon">Afternoon focus • %s Energy</string>
+    <string name="smart_planner_card_subtitle_night">Night focus • %s Energy</string>
+    <string name="smart_planner_empty">No pending tasks to recommend right now</string>
+    <string name="smart_planner_all_done">All tasks completed! Great job.</string>
 </resources>
