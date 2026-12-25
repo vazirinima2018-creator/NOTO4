@@ -246,4 +246,8 @@
     <string name="energy_low">کم</string>
     <string name="energy_medium">متوسط</string>
     <string name="energy_high">زیاد</string>
+        <string name="difficulty_label">سطح سختی کار</string>
+    <string name="difficulty_easy">آسان</string>
+    <string name="difficulty_medium">متوسط</string>
+    <string name="difficulty_hard">سخت</string>
 </resources>
