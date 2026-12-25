@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -17,21 +16,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -44,7 +39,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -54,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,10 +59,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import kotlinx.coroutines.delay
 
 enum class FocusMode(val titleFa: String, val defaultMinutes: Int) {
@@ -91,16 +84,16 @@ fun FocusRoomScreen(
     var isRunning by rememberSaveable { mutableStateOf(false) }
     var completedCycles by rememberSaveable { mutableIntStateOf(0) }
     var sessionTitle by rememberSaveable { mutableStateOf("تمرکز عمیق") }
-    var selectedCategory by rememberSaveable { mutableStateOf("کار و مطالعه") }
     var showCompletionDialog by rememberSaveable { mutableStateOf(false) }
-    var showCustomTimeDialog by rememberSaveable { mutableStateOf(false) }
 
-    val sessions by viewModel.activitySessions.collectAsStateWithLifecycle()
+    val sessions: List<ActivitySessionEntity> by viewModel.activitySessions.collectAsStateWithLifecycle()
     val todayFocusMinutes = remember(sessions) {
         val now = System.currentTimeMillis()
         val oneDayAgo = now - 24 * 60 * 60 * 1000L
-        sessions.filter { it.createdAt >= oneDayAgo && it.category in listOf("کار و مطالعه", "تمرکز", "پومودورو") }
-            .sumOf { it.totalDurationMillis } / (60 * 1000L)
+        val totalMs: Long = sessions
+            .filter { session: ActivitySessionEntity -> session.startedAtUtcMillis >= oneDayAgo }
+            .sumOf { session: ActivitySessionEntity -> session.accumulatedMs }
+        totalMs / (60 * 1000L)
     }
 
     // Timer Countdown Coroutine
@@ -114,8 +107,7 @@ fun FocusRoomScreen(
             if (currentMode == FocusMode.FOCUS) {
                 completedCycles++
                 viewModel.recordFocusSession(
-                    title = sessionTitle,
-                    category = selectedCategory,
+                    activityName = sessionTitle,
                     durationMillis = durationMinutes * 60 * 1000L
                 )
             }
@@ -180,7 +172,7 @@ fun FocusRoomScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
-                FocusMode.values().forEach { mode ->
+                listOf(FocusMode.FOCUS, FocusMode.SHORT_BREAK, FocusMode.LONG_BREAK).forEach { mode ->
                     val isSelected = currentMode == mode
                     FilterChip(
                         selected = isSelected,
@@ -247,7 +239,6 @@ fun FocusRoomScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Reset Button
                 IconButton(
                     onClick = { selectMode(currentMode, durationMinutes) },
                     modifier = Modifier
@@ -257,11 +248,9 @@ fun FocusRoomScreen(
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reset")
                 }
 
-                // Main Play/Pause Button
                 Button(
                     onClick = { isRunning = !isRunning },
-                    modifier = Modifier
-                        .size(72.dp),
+                    modifier = Modifier.size(72.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -275,7 +264,6 @@ fun FocusRoomScreen(
                     )
                 }
 
-                // Skip / Switch Mode Button
                 IconButton(
                     onClick = {
                         val nextMode = when (currentMode) {
@@ -303,8 +291,7 @@ fun FocusRoomScreen(
                 listOf(15, 25, 45, 60).forEach { mins ->
                     val selected = durationMinutes == mins && currentMode == FocusMode.FOCUS
                     Surface(
-                        modifier = Modifier
-                            .clickable { selectMode(FocusMode.FOCUS, mins) },
+                        modifier = Modifier.clickable { selectMode(FocusMode.FOCUS, mins) },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
@@ -331,14 +318,14 @@ fun FocusRoomScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (isPersian) "تنظیمات نشست تمرکز" else "Session Focus Info",
+                        text = if (isPersian) "عنوان نشست تمرکز" else "Session Title",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedTextField(
                         value = sessionTitle,
                         onValueChange = { sessionTitle = it },
-                        label = { Text(if (isPersian) "عنوان فعالیت" else "Activity Title") },
+                        label = { Text(if (isPersian) "موضوع تمرکز" else "Focus Topic") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
@@ -347,12 +334,12 @@ fun FocusRoomScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("کار و مطالعه", "کدنویسی", "طراحی", "شخصی").forEach { cat ->
-                            val isCatSelected = selectedCategory == cat
+                        listOf("کار و مطالعه", "کدنویسی", "طراحی", "حل مسئله").forEach { topic ->
+                            val isSelected = sessionTitle == topic
                             FilterChip(
-                                selected = isCatSelected,
-                                onClick = { selectedCategory = cat },
-                                label = { Text(cat, fontSize = 12.sp) }
+                                selected = isSelected,
+                                onClick = { sessionTitle = topic },
+                                label = { Text(topic, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -422,7 +409,7 @@ fun FocusRoomScreen(
             text = {
                 Text(
                     text = if (currentMode == FocusMode.FOCUS)
-                        (if (isPersian) "این نشست در سوابق ذخیره شد. حالا وقت یک استراحت کوتاه است!" else "Session logged. Ready for a short break?")
+                        (if (isPersian) "این نشست در سوابق فعالیت ذخیره شد. حالا وقت یک استراحت کوتاه است!" else "Session logged. Ready for a short break?")
                     else
                         (if (isPersian) "برای دور تمرکز بعدی آماده هستید؟" else "Ready for the next focus session?")
                 )
