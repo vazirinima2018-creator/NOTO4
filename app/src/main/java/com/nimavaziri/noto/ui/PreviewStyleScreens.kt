@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -78,6 +79,8 @@ import com.nimavaziri.noto.data.local.FinanceTransactionEntity
 import com.nimavaziri.noto.data.local.NoteEntity
 import com.nimavaziri.noto.data.local.ProjectEntity
 import com.nimavaziri.noto.data.local.TaskEntity
+import com.nimavaziri.noto.data.preferences.EnergyLevel
+import com.nimavaziri.noto.domain.planner.SmartTaskSuggester
 import com.nimavaziri.noto.domain.text.PersianNormalizer
 import com.nimavaziri.noto.domain.time.JalaliCalendar
 import java.text.NumberFormat
@@ -85,15 +88,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-
-/*
- * Android implementations of the approved NOTO preview.
- *
- * These composables deliberately use the real Room entities and callbacks from
- * NotoViewModel. They are not a WebView and they do not introduce sample-only
- * state: every task, note, project and transaction shown here is the user's
- * actual offline data.
- */
 
 internal fun notoDigits(value: Any, isPersian: Boolean): String {
     val text = value.toString()
@@ -364,11 +358,38 @@ internal fun PreviewTaskRow(
                         }
                     }
                 }
-                if (showDate || task.reminderLocalHour != null || project != null || relatedNote != null) {
+                if (showDate || task.reminderLocalHour != null || project != null || relatedNote != null || task.difficulty.uppercase() != "MEDIUM") {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (task.difficulty.uppercase() != "MEDIUM") {
+                            val diffLabel = when (task.difficulty.uppercase()) {
+                                "EASY" -> stringResource(R.string.difficulty_easy)
+                                "HARD" -> stringResource(R.string.difficulty_hard)
+                                else -> stringResource(R.string.difficulty_medium)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (task.difficulty.uppercase() == "HARD") {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                contentColor = if (task.difficulty.uppercase() == "HARD") {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            ) {
+                                Text(
+                                    text = diffLabel,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                         if (showDate && task.dueDateIso != null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -481,6 +502,9 @@ fun PreviewTodayScreen(
     projects: List<ProjectEntity>,
     transactions: List<FinanceTransactionEntity>,
     showPodcastShortcut: Boolean,
+    morningEnergy: EnergyLevel = EnergyLevel.MEDIUM,
+    afternoonEnergy: EnergyLevel = EnergyLevel.MEDIUM,
+    nightEnergy: EnergyLevel = EnergyLevel.MEDIUM,
     onQuickAdd: (String, String) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
     onEditTask: (TaskEntity) -> Unit,
@@ -494,6 +518,16 @@ fun PreviewTodayScreen(
     val projectsById = remember(projects) { projects.associateBy { it.id } }
     val notesById = remember(notes) { notes.associateBy { it.id } }
     val today = remember(todayIso) { runCatching { LocalDate.parse(todayIso) }.getOrElse { LocalDate.now() } }
+
+    val timeWindow = remember { SmartTaskSuggester.resolveCurrentTimeWindow() }
+    val currentEnergy = remember(morningEnergy, afternoonEnergy, nightEnergy) {
+        SmartTaskSuggester.resolveCurrentEnergy(morningEnergy, afternoonEnergy, nightEnergy)
+    }
+    val suggestedTasks = remember(tasks, currentEnergy, todayIso, selectedDateIso) {
+        if (selectedDateIso != todayIso) emptyList()
+        else SmartTaskSuggester.suggestTasks(tasks, currentEnergy, todayIso, limit = 3)
+    }
+
     val overdue = remember(tasks, todayIso, selectedDateIso) {
         if (selectedDateIso != todayIso) {
             emptyList()
@@ -646,7 +680,6 @@ fun PreviewTodayScreen(
                 }
             }
         }
-
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -690,6 +723,77 @@ fun PreviewTodayScreen(
             }
         }
 
+        // بخش هوشمند «پیشنهاد برای الان»
+        if (selectedDateIso == todayIso && suggestedTasks.isNotEmpty()) {
+            item {
+                val energyLabel = when (currentEnergy) {
+                    EnergyLevel.LOW -> stringResource(R.string.energy_low)
+                    EnergyLevel.MEDIUM -> stringResource(R.string.energy_medium)
+                    EnergyLevel.HIGH -> stringResource(R.string.energy_high)
+                }
+                val subtitle = when (timeWindow) {
+                    SmartTaskSuggester.TimeWindow.MORNING -> stringResource(R.string.smart_planner_card_subtitle_morning, energyLabel)
+                    SmartTaskSuggester.TimeWindow.AFTERNOON -> stringResource(R.string.smart_planner_card_subtitle_afternoon, energyLabel)
+                    SmartTaskSuggester.TimeWindow.NIGHT -> stringResource(R.string.smart_planner_card_subtitle_night, energyLabel)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.smart_planner_card_title),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        suggestedTasks.forEach { task ->
+                            PreviewTaskRow(
+                                task = task,
+                                todayIso = todayIso,
+                                isPersian = isPersian,
+                                project = task.projectId?.let { projectsById[it] },
+                                relatedNote = task.relatedNoteId?.let { notesById[it] },
+                                onToggle = { onToggleTask(task) },
+                                onEdit = { onEditTask(task) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (overdue.isNotEmpty()) {
             item {
                 Row(
@@ -723,7 +827,6 @@ fun PreviewTodayScreen(
                 )
             }
         }
-
         item {
             Row(
                 modifier = Modifier
@@ -779,7 +882,6 @@ fun PreviewTodayScreen(
                 )
             }
         }
-
         if (shownNotes.isNotEmpty()) {
             item {
                 Row(
@@ -883,7 +985,6 @@ fun PreviewTodayScreen(
                 }
             }
         }
-
         item {
             Surface(
                 modifier = Modifier
@@ -946,7 +1047,6 @@ fun PreviewTodayScreen(
                 }
             }
         }
-
         if (showPodcastShortcut) {
             item {
                 OutlinedButton(
@@ -1010,7 +1110,6 @@ fun PreviewTasksScreen(
     }
     val openTasks = filtered.filter { !it.isCompleted }
     val doneTasks = filtered.filter { it.isCompleted }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
@@ -1213,480 +1312,9 @@ fun PreviewNotesScreen(
     val shoppingBody = stringResource(R.string.starter_shopping_body)
     val meetingTitle = stringResource(R.string.starter_meeting_title)
     val meetingBody = stringResource(R.string.starter_meeting_body)
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Column {
-                Text(
-                    stringResource(R.string.nav_notes),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    stringResource(R.string.notes_count_format, notoDigits(notes.size, isPersian)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PreviewFilterChip(
-                    label = stringResource(R.string.filter_all),
-                    selected = !onlyPinned && selectedProject == "all" && selectedTag == null,
-                    onClick = {
-                        onlyPinned = false
-                        selectedProject = "all"
-                        selectedTag = null
-                    }
-                )
-                PreviewFilterChip(
-                    label = stringResource(R.string.filter_pinned),
-                    selected = onlyPinned,
-                    onClick = { onlyPinned = !onlyPinned },
-                    accent = true
-                )
-                projects.forEach { project ->
-                    PreviewFilterChip(
-                        label = project.name,
-                        selected = selectedProject == project.id.toString(),
-                        onClick = {
-                            selectedProject =
-                                if (selectedProject == project.id.toString()) "all" else project.id.toString()
-                        },
-                        dotColor = projectMarkerColor(project, MaterialTheme.colorScheme.primary)
-                    )
-                }
-            }
-        }
-        if (allTags.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    allTags.forEach { tag ->
-                        PreviewFilterChip(
-                            label = "#$tag",
-                            selected = selectedTag == tag,
-                            onClick = { selectedTag = if (selectedTag == tag) null else tag },
-                            compact = true
-                        )
-                    }
-                }
-            }
-        }
-        if (visibleNotes.isEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    EmptyPreviewCard(
-                        title = stringResource(R.string.empty_notes_filter_title),
-                        body = stringResource(R.string.empty_notes_filter_body)
-                    )
-                    if (notes.isEmpty()) {
-                        Text(
-                            stringResource(R.string.starter_heading),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(onClick = { onPickStarter(dailyTitle, dailyBody) }) {
-                                Text(dailyTitle)
-                            }
-                            OutlinedButton(onClick = { onPickStarter(shoppingTitle, shoppingBody) }) {
-                                Text(shoppingTitle)
-                            }
-                            OutlinedButton(onClick = { onPickStarter(meetingTitle, meetingBody) }) {
-                                Text(meetingTitle)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            items(visibleNotes, key = { "preview-note-card-${it.id}" }) { note ->
-                val project = note.projectId?.let { projectsById[it] }
-                val linkedCount = tasks.count { it.relatedNoteId == note.id }
-                val noteTags = parseNoteTags(note.tags)
-                val updatedDate = Instant.ofEpochMilli(note.updatedAt)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate()
-                    .toString()
-                NotoPreviewCard(
-                    cornerRadius = 24,
-                    onClick = { onOpenNote(note) }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                note.title.ifBlank { cleanMarkdownPreview(note.body).take(54) },
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 23.sp),
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (note.isPinned) {
-                                Icon(
-                                    Icons.Rounded.PushPin,
-                                    contentDescription = stringResource(R.string.filter_pinned),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                            }
-                        }
-                        Text(
-                            cleanMarkdownPreview(note.body).ifBlank {
-                                stringResource(R.string.note_empty_preview)
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 21.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (noteTags.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                noteTags.take(3).forEach { tag ->
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    ) {
-                                        Text(
-                                            "#$tag",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (project != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(
-                                                    projectMarkerColor(project, MaterialTheme.colorScheme.primary),
-                                                    CircleShape
-                                                )
-                                        )
-                                        Text(
-                                            project.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                if (linkedCount > 0) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Link,
-                                            null,
-                                            Modifier.size(13.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            stringResource(
-                                                R.string.linked_tasks_short_format,
-                                                notoDigits(linkedCount, isPersian)
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                JalaliCalendar.formatNumeric(updatedDate, isPersian),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(88.dp)) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun PreviewProjectsScreen(
-    isPersian: Boolean,
-    projects: List<ProjectEntity>,
-    tasks: List<TaskEntity>,
-    notes: List<NoteEntity>,
-    onBack: () -> Unit,
-    onSaveProject: (Long, String, String?, String) -> Unit,
-    onDeleteProject: (Long) -> Unit
-) {
-    var editorOpen by rememberSaveable { mutableStateOf(false) }
-    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var colorHex by rememberSaveable { mutableStateOf("#286B5D") }
-    val colors = listOf("#286B5D", "#8F4E32", "#3B5668", "#836025", "#6B4758", "#5B6B3A")
-
-    fun openNew() {
-        editingId = null
-        name = ""
-        description = ""
-        colorHex = colors.first()
-        editorOpen = true
-    }
-
-    fun openEdit(project: ProjectEntity) {
-        editingId = project.id
-        name = project.name
-        description = project.description
-        colorHex = project.colorHex ?: colors.first()
-        editorOpen = true
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_close))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.projects_title),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        stringResource(R.string.projects_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Button(
-                    onClick = ::openNew,
-                    modifier = Modifier.defaultMinSize(minHeight = 46.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.action_new_project))
-                }
-            }
-        }
-        if (projects.isEmpty()) {
-            item {
-                EmptyPreviewCard(
-                    title = stringResource(R.string.projects_title),
-                    body = stringResource(R.string.projects_empty)
-                )
-            }
-        } else {
-            items(projects, key = { "preview-project-${it.id}" }) { project ->
-                val projectTasks = tasks.filter { it.projectId == project.id }
-                val openTasks = projectTasks.count { !it.isCompleted }
-                val notesCount = notes.count { it.projectId == project.id }
-                NotoPreviewCard(onClick = { openEdit(project) }) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 5.dp)
-                                .size(16.dp)
-                                .background(
-                                    projectMarkerColor(project, MaterialTheme.colorScheme.primary),
-                                    CircleShape
-                                )
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                project.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (project.description.isNotBlank()) {
-                                Text(
-                                    project.description,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                stringResource(
-                                    R.string.project_counts_format,
-                                    notoDigits(openTasks, isPersian),
-                                    notoDigits(projectTasks.size, isPersian),
-                                    notoDigits(notesCount, isPersian)
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(88.dp)) }
-    }
-
-    if (editorOpen) {
-        ModalBottomSheet(onDismissRequest = { editorOpen = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(
-                                if (editingId == null) R.string.action_new_project else R.string.project_edit
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        if (editingId != null) {
-                            Text(
-                                stringResource(R.string.project_delete_note),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (editingId != null) {
-                        IconButton(
-                            onClick = {
-                                editingId?.let(onDeleteProject)
-                                editorOpen = false
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.action_delete),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.project_name_label)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.project_description_label)) },
-                    minLines = 2,
-                    shape = RoundedCornerShape(16.dp)
-                )
-                Text(
-                    stringResource(R.string.project_marker_color),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    colors.forEach { hex ->
-                        val color = runCatching {
-                            Color(android.graphics.Color.parseColor(hex))
-                        }.getOrDefault(MaterialTheme.colorScheme.primary)
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .background(color, RoundedCornerShape(16.dp))
-                                .border(
-                                    width = if (colorHex == hex) 3.dp else 0.dp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clickable { colorHex = hex }
-                        )
-                    }
-                }
-                Button(
-                    onClick = {
-                        if (name.isNotBlank()) {
-                            onSaveProject(editingId ?: 0L, name, colorHex, description)
-                            editorOpen = false
-                        }
-                    },
-                    enabled = name.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(
-                        stringResource(
-                            if (editingId == null) R.string.project_create else R.string.action_save
-                        )
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-        }
-    }
-}
+        
