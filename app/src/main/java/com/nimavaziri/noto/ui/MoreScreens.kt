@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.BuildConfig
 import com.nimavaziri.noto.R
+import com.nimavaziri.noto.data.preferences.EnergyLevel
 import com.nimavaziri.noto.data.preferences.ThemePreference
 import com.nimavaziri.noto.online.ExternalLinkLauncher
 import com.nimavaziri.noto.online.ExternalLinkResult
@@ -1215,6 +1216,54 @@ private fun SettingsScreen(
                 )
             }
         }
+
+        // Energy & Smart Planning Settings Card
+        item {
+            OutlinedCard(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.settings_energy_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            stringResource(R.string.settings_energy_sub),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Morning (05:00 - 12:00)
+                    EnergyWindowRow(
+                        title = stringResource(R.string.energy_morning),
+                        currentLevel = prefs.morningEnergy,
+                        onSelectLevel = viewModel::setMorningEnergy
+                    )
+
+                    // Afternoon (12:00 - 18:00)
+                    EnergyWindowRow(
+                        title = stringResource(R.string.energy_afternoon),
+                        currentLevel = prefs.afternoonEnergy,
+                        onSelectLevel = viewModel::setAfternoonEnergy
+                    )
+
+                    // Night (18:00 - 05:00)
+                    EnergyWindowRow(
+                        title = stringResource(R.string.energy_night),
+                        currentLevel = prefs.nightEnergy,
+                        onSelectLevel = viewModel::setNightEnergy
+                    )
+                }
+            }
+        }
+
         item {
             OutlinedCard(shape = RoundedCornerShape(16.dp)) {
                 Column(
@@ -1256,6 +1305,62 @@ private fun SettingsScreen(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(stringResource(R.string.settings_open_app_info))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnergyWindowRow(
+    title: String,
+    currentLevel: EnergyLevel,
+    onSelectLevel: (EnergyLevel) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                EnergyLevel.LOW to R.string.energy_low,
+                EnergyLevel.MEDIUM to R.string.energy_medium,
+                EnergyLevel.HIGH to R.string.energy_high
+            ).forEach { (level, labelRes) ->
+                val selected = currentLevel == level
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clickable { onSelectLevel(level) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
                     }
                 }
             }
