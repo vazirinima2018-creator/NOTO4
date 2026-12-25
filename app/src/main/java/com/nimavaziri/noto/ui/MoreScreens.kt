@@ -1,23 +1,23 @@
-package com.nimavaziri.noto.ui.screens
+package com.nimavaziri.noto.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.nimavaziri.noto.ui.theme.NotoColorTokens
-import com.nimavaziri.noto.ui.viewmodel.NotoViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nimavaziri.noto.online.OnlineGateway
 
 enum class MoreDestination {
-    MAIN,
     PRO_UPGRADE,
     FOCUS_ROOM,
     ACTIVITY_STATS,
@@ -32,92 +32,96 @@ enum class MoreDestination {
     ABOUT
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoreScreen(
+fun MoreContainerScreen(
+    destination: MoreDestination?,
+    onSelectDestination: (MoreDestination?) -> Unit,
     viewModel: NotoViewModel,
+    onlineGateway: OnlineGateway,
+    todayIso: String,
+    onEditProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var currentDestination by remember { mutableStateOf(MoreDestination.MAIN) }
+    BackHandler(enabled = destination != null) {
+        onSelectDestination(null)
+    }
 
-    when (currentDestination) {
-        MoreDestination.MAIN -> {
+    when (destination) {
+        null -> {
             MoreMainMenu(
                 viewModel = viewModel,
-                onNavigate = { destination ->
-                    currentDestination = destination
-                },
+                onNavigate = onSelectDestination,
                 modifier = modifier
             )
         }
         MoreDestination.PRO_UPGRADE -> {
             PremiumProScreen(
                 viewModel = viewModel,
-                onBackClick = { currentDestination = MoreDestination.MAIN }
+                onBackClick = { onSelectDestination(null) }
             )
         }
         MoreDestination.FOCUS_ROOM -> {
             FocusRoomScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.ACTIVITY_STATS -> {
             ActivityStatsScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.AI_HUB -> {
             AiHubScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.PODCAST -> {
             PodcastScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.PROJECTS -> {
             ProjectsScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.INTERESTS -> {
             InterestsScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.FINANCE -> {
             FinanceScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.ONLINE_TOOLS -> {
             OnlineToolsScreen(
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.BACKUP_RESTORE -> {
             BackupRestoreScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.SETTINGS -> {
             SettingsScreen(
                 viewModel = viewModel,
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
         MoreDestination.ABOUT -> {
             AboutScreen(
-                onBack = { currentDestination = MoreDestination.MAIN }
+                onBack = { onSelectDestination(null) }
             )
         }
     }
@@ -130,7 +134,7 @@ private fun MoreMainMenu(
     onNavigate: (MoreDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val prefs by viewModel.userPreferencesFlow.collectAsState()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -320,6 +324,7 @@ private fun MoreMenuItem(
     isPro: Boolean = false,
     isUnlocked: Boolean = true
 ) {
+    val goldColor = Color(0xFFD4AF37)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -338,7 +343,7 @@ private fun MoreMenuItem(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (isPro && !isUnlocked) NotoColorTokens.AccentGold else MaterialTheme.colorScheme.primary,
+                tint = if (isPro && !isUnlocked) goldColor else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
@@ -352,12 +357,12 @@ private fun MoreMenuItem(
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = if (isUnlocked) MaterialTheme.colorScheme.primaryContainer else NotoColorTokens.AccentGold.copy(alpha = 0.2f)
+                            color = if (isUnlocked) MaterialTheme.colorScheme.primaryContainer else goldColor.copy(alpha = 0.2f)
                         ) {
                             Text(
                                 text = "PRO",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isUnlocked) MaterialTheme.colorScheme.primary else NotoColorTokens.AccentGold,
+                                color = if (isUnlocked) MaterialTheme.colorScheme.primary else goldColor,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
                         }
@@ -373,7 +378,7 @@ private fun MoreMenuItem(
                 Icon(
                     Icons.Default.Lock,
                     contentDescription = "قفل",
-                    tint = NotoColorTokens.AccentGold,
+                    tint = goldColor,
                     modifier = Modifier.size(18.dp)
                 )
             } else {
