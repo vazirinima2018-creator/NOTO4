@@ -31,7 +31,6 @@ class NotoCoreSuiteTest {
             PersianNormalizer.normalizeForSearch(arabicVariant),
             PersianNormalizer.normalizeForSearch(persianQuery)
         )
-
         // ZWNJ ("برنامه‌ریزی") matches spaced ("برنامه ریزی") and compact ("برنامهریزی")
         assertTrue(PersianNormalizer.matchesQuery("برنامه‌ریزی هفتگی", "برنامه ریزی"))
         assertTrue(PersianNormalizer.matchesQuery("برنامه‌ریزی هفتگی", "برنامهریزی"))
@@ -139,6 +138,7 @@ class NotoCoreSuiteTest {
                 title = "خرید از نانوایی",
                 details = "نان سنگک",
                 priority = "HIGH",
+                difficulty = "MEDIUM",
                 isCompleted = false,
                 dueDateIso = "2026-12-11",
                 dueInstantUtcMillis = null,
@@ -185,7 +185,7 @@ class NotoCoreSuiteTest {
         val rawJson = BackupCodec.encodeJson(projects, notes, tasks, interests, finances, exportedAtUtcMillis = 500L)
         val preview = BackupCodec.validateAndPreview(rawJson).getOrThrow()
 
-        assertEquals(4, preview.schemaVersion)
+        assertEquals(5, preview.schemaVersion)
         assertEquals(1, preview.projectCount)
         assertEquals(1, preview.noteCount)
         assertEquals(1, preview.taskCount)
@@ -199,6 +199,7 @@ class NotoCoreSuiteTest {
         assertEquals(20L, decoded.tasks.single().relatedNoteId)
         assertEquals("WEEKLY", decoded.tasks.single().recurrenceRule)
         assertEquals("HIGH", decoded.tasks.single().priority)
+        assertEquals("MEDIUM", decoded.tasks.single().difficulty)
         assertEquals("نان سنگک", decoded.tasks.single().details)
         assertTrue(decoded.notes.single().isPinned)
         assertEquals("خرید,خانه", decoded.notes.single().tags)
@@ -212,7 +213,7 @@ class NotoCoreSuiteTest {
         assertTrue(md.contains("جدایی نادر از سیمین"))
         assertTrue(md.contains("250000"))
 
-        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 4", "\"schemaVersion\": 99")
+        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 5", "\"schemaVersion\": 99")
         assertFalse(BackupCodec.validateAndPreview(futureSchemaJson).isSuccess)
     }
 
@@ -222,14 +223,12 @@ class NotoCoreSuiteTest {
             LinkCandidate(id = 1, title = "یادداشت جلسه طراحی محصول", body = "بررسی رابط کاربری اندروید"),
             LinkCandidate(id = 2, title = "لیست خرید میوه", body = "سیب و پرتقال")
         )
-
         val suggestions = SuggestedLinkMatcher.suggestNotesForTask(
             taskTitle = "آماده‌کردن خلاصه جلسه طراحی",
             taskProjectId = null,
             currentlyLinkedNoteId = null,
             allNotes = notes
         )
-
         assertNotNull(suggestions)
         assertEquals(1, suggestions.size)
         assertEquals(1L, suggestions.first().id)
