@@ -246,4 +246,8 @@
     <string name="energy_low">Low</string>
     <string name="energy_medium">Medium</string>
     <string name="energy_high">High</string>
+        <string name="difficulty_label">Task Difficulty</string>
+    <string name="difficulty_easy">Easy</string>
+    <string name="difficulty_medium">Medium</string>
+    <string name="difficulty_hard">Hard</string>
 </resources>
