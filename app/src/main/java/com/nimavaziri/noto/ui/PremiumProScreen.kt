@@ -38,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 enum class SubscriptionPlan(
     val titleFa: String,
@@ -135,9 +135,11 @@ private val PRO_FEATURES = listOf(
 
 @Composable
 fun PremiumProScreen(
+    viewModel: NotoViewModel,
     isPersian: Boolean,
     onBack: () -> Unit
 ) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     var selectedPlan by rememberSaveable { mutableStateOf(SubscriptionPlan.YEARLY) }
     var showSuccessDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -167,7 +169,7 @@ fun PremiumProScreen(
                     ) {
                         Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "NOTO Pro",
+                            text = if (prefs.isProUser) (if (isPersian) "کاربر ویژه ⭐" else "PRO ACTIVE ⭐") else "NOTO Pro",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -212,7 +214,10 @@ fun PremiumProScreen(
                             }
                         }
                         Text(
-                            text = if (isPersian) "ارتقا به نسخه حرفه‌ای NOTO" else "Upgrade to NOTO Pro",
+                            text = if (prefs.isProUser)
+                                (if (isPersian) "شما کاربر حرفه‌ای NOTO Pro هستید 🎉" else "You are a NOTO Pro User 🎉")
+                            else
+                                (if (isPersian) "ارتقا به نسخه حرفه‌ای NOTO" else "Upgrade to NOTO Pro"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
@@ -263,100 +268,105 @@ fun PremiumProScreen(
         }
 
         // Subscription Plans
-        item {
-            Text(
-                text = if (isPersian) "انتخاب پلن اشتراک" else "Choose Your Plan",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-        }
+        if (!prefs.isProUser) {
+            item {
+                Text(
+                    text = if (isPersian) "انتخاب پلن اشتراک" else "Choose Your Plan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
 
-        items(SubscriptionPlan.values().size) { index ->
-            val plan = SubscriptionPlan.values()[index]
-            val isSelected = selectedPlan == plan
-            val badge = if (isPersian) plan.badgeFa else plan.badgeEn
+            items(SubscriptionPlan.values().size) { index ->
+                val plan = SubscriptionPlan.values()[index]
+                val isSelected = selectedPlan == plan
+                val badge = if (isPersian) plan.badgeFa else plan.badgeEn
 
-            OutlinedCard(
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { selectedPlan = plan }
-            ) {
-                Row(
+                OutlinedCard(
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .clickable { selectedPlan = plan }
                 ) {
-                    Icon(
-                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = if (isPersian) plan.titleFa else plan.titleEn,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (badge != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                ) {
-                                    Text(
-                                        text = badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (isPersian) plan.titleFa else plan.titleEn,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (badge != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                             }
+                            Text(
+                                text = if (isPersian) plan.periodFa else plan.periodEn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+
                         Text(
-                            text = if (isPersian) plan.periodFa else plan.periodEn,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (isPersian) plan.priceFa else plan.priceEn,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-
-                    Text(
-                        text = if (isPersian) plan.priceFa else plan.priceEn,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
-        }
 
-        // Action Purchase Button
-        item {
-            Button(
-                onClick = { showSuccessDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = if (isPersian) "خرید و فعال‌سازی فوری نسخه پرو" else "Subscribe to Pro Now",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+            // Action Purchase Button
+            item {
+                Button(
+                    onClick = {
+                        viewModel.setProUser(true)
+                        showSuccessDialog = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = if (isPersian) "خرید و فعال‌سازی فوری نسخه پرو" else "Subscribe to Pro Now",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -386,21 +396,21 @@ fun PremiumProScreen(
             icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp)) },
             title = {
                 Text(
-                    text = if (isPersian) "ارتقا به نسخه پرو" else "NOTO Pro Activated",
+                    text = if (isPersian) "تبریک! نسخه پرو فعال شد 🎉" else "NOTO Pro Activated 🎉",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     text = if (isPersian)
-                        "پلن «${selectedPlan.titleFa}» انتخاب شد. در محیط اصلی بازار یا مایکت درگاه پرداخت نمایش داده می‌شود."
+                        "پلن «${selectedPlan.titleFa}» فعال گردید و تمام امکانات پیشرفته (اتاق تمرکز، برنامه‌ریز انرژی، آمار کامل) برای شما باز شدند."
                     else
-                        "Plan '${selectedPlan.titleEn}' selected. The store payment flow will proceed."
+                        "Plan '${selectedPlan.titleEn}' is now active. All pro features have been unlocked."
                 )
             },
             confirmButton = {
                 Button(onClick = { showSuccessDialog = false; onBack() }) {
-                    Text(if (isPersian) "متوجه شدم" else "OK")
+                    Text(if (isPersian) "ورود به دنیای پرو" else "Let's Go")
                 }
             }
         )
