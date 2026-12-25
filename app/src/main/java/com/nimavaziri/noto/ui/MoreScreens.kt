@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -38,8 +40,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HourglassBottom
@@ -50,8 +50,8 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -69,13 +69,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.BuildConfig
 import com.nimavaziri.noto.R
-import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.data.preferences.EnergyLevel
 import com.nimavaziri.noto.data.preferences.ThemePreference
 import com.nimavaziri.noto.online.ExternalLinkLauncher
@@ -99,6 +98,7 @@ import com.nimavaziri.noto.online.OnlineGateway
 import kotlinx.coroutines.launch
 
 enum class MoreDestination {
+    PRO_UPGRADE,
     FOCUS_ROOM,
     ACTIVITY_STATS,
     AI_HUB,
@@ -198,6 +198,10 @@ fun MoreContainerScreen(
             viewModel = viewModel,
             onSelect = onSelectDestination,
             onEditProfile = onEditProfile
+        )
+        MoreDestination.PRO_UPGRADE -> PremiumProScreen(
+            isPersian = isPersian,
+            onBack = { onSelectDestination(null) }
         )
         MoreDestination.FOCUS_ROOM -> FocusRoomScreen(
             viewModel = viewModel,
@@ -305,6 +309,13 @@ private fun MoreRootList(
 
     val items = listOf(
         MoreMenuEntry(
+            MoreDestination.PRO_UPGRADE,
+            Icons.Rounded.Star,
+            if (isPersian) "ارتقا به نوتو پرو (NOTO Pro)" else "Upgrade to NOTO Pro",
+            if (isPersian) "برنامه‌ریز هوشمند، اتاق تمرکز و آمار پیشرفته" else "Smart energy planner, focus room & charts",
+            accent = true
+        ),
+        MoreMenuEntry(
             MoreDestination.FOCUS_ROOM,
             Icons.Rounded.HourglassBottom,
             if (isPersian) "اتاق تمرکز (پومودورو)" else "Focus Room (Pomodoro)",
@@ -397,6 +408,8 @@ private fun MoreRootList(
                 fontWeight = FontWeight.ExtraBold
             )
         }
+
+        // Profile Card
         item {
             NotoPreviewCard(cornerRadius = 24, onClick = onEditProfile) {
                 Row(
@@ -448,6 +461,65 @@ private fun MoreRootList(
                 }
             }
         }
+
+        // Pro Upgrade Promo Banner
+        item {
+            OutlinedCard(
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(MoreDestination.PRO_UPGRADE) }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(46.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isPersian) "ارتقا به NOTO Pro" else "Upgrade to NOTO Pro",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isPersian) "برنامه‌ریز انرژی، پومودورو و آمار پیشرفته" else "Energy planner, focus room & full charts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Menu Items Card
         item {
             NotoPreviewCard(cornerRadius = 24) {
                 Column {
@@ -463,6 +535,8 @@ private fun MoreRootList(
                 }
             }
         }
+
+        // Theme Preference Card
         item {
             NotoPreviewCard(cornerRadius = 24) {
                 Column(
@@ -527,6 +601,7 @@ private fun MoreRootList(
                 }
             }
         }
+
         item { Spacer(Modifier.height(88.dp)) }
     }
 }
@@ -1255,19 +1330,16 @@ private fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    // Morning (05:00 - 12:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_morning),
                         currentLevel = prefs.morningEnergy,
                         onSelectLevel = viewModel::setMorningEnergy
                     )
-                    // Afternoon (12:00 - 18:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_afternoon),
                         currentLevel = prefs.afternoonEnergy,
                         onSelectLevel = viewModel::setAfternoonEnergy
                     )
-                    // Night (18:00 - 05:00)
                     EnergyWindowRow(
                         title = stringResource(R.string.energy_night),
                         currentLevel = prefs.nightEnergy,
