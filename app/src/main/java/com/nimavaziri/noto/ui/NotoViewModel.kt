@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nimavaziri.noto.data.backup.BackupPreview
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.data.local.FinanceTransactionEntity
 import com.nimavaziri.noto.data.local.InterestItemEntity
 import com.nimavaziri.noto.data.local.NoteEntity
@@ -67,6 +68,9 @@ class NotoViewModel(
     val podcastEpisodes: StateFlow<List<PodcastEpisodeEntity>> = repository.podcastEpisodes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val activitySessions: StateFlow<List<ActivitySessionEntity>> = repository.activitySessions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -100,8 +104,10 @@ class NotoViewModel(
                     difficulty = "MEDIUM"
                 )
                 TaskReminderScheduler.schedule(app, starterTask)
+
                 repository.addFinanceTransaction("INCOME", 15_000_000L, "حقوق و دستمزد", "دریافتی ماهانه", today)
                 repository.addFinanceTransaction("EXPENSE", 480_000L, "خوراک و خرید", "خرید روزانه منزل", today)
+
                 repository.saveInterestItem(0, "MOVIE_SERIES", "تلقین (Inception)", "فیلم سینمایی", "DONE", 5, 0, today, "")
                 repository.saveInterestItem(0, "SPORTS", "پیاده‌روی عصرگاهی", "هوازی", "DONE", 0, 30, today, "")
                 repository.saveInterestItem(0, "READING", "عادت‌های اتمی", "جیمز کلیر", "ACTIVE", 5, 0, today, "")
@@ -243,7 +249,6 @@ class NotoViewModel(
     }
 
     /* -------- Interests & Simple Finance Manager -------- */
-
     fun addInterest(
         category: String,
         title: String,
@@ -288,6 +293,25 @@ class NotoViewModel(
 
     fun deleteFinanceTransaction(id: Long) {
         viewModelScope.launch { repository.deleteFinanceTransaction(id) }
+    }
+
+    /* -------- Activity & Focus Session Management -------- */
+    fun updateActivitySession(id: Long, title: String, category: String, durationMillis: Long) {
+        viewModelScope.launch {
+            repository.updateActivitySession(id, title, category, durationMillis)
+        }
+    }
+
+    fun deleteActivitySession(id: Long) {
+        viewModelScope.launch {
+            repository.deleteActivitySession(id)
+        }
+    }
+
+    fun recordFocusSession(title: String, category: String, durationMillis: Long) {
+        viewModelScope.launch {
+            repository.recordFocusSession(title, category, durationMillis)
+        }
     }
 
     fun updateSearchQuery(query: String) {
