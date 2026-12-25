@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
@@ -169,7 +170,8 @@ private data class MoreMenuEntry(
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
-    val accent: Boolean = false
+    val accent: Boolean = false,
+    val isProOnly: Boolean = false
 )
 
 @Composable
@@ -196,10 +198,19 @@ fun MoreContainerScreen(
     when (destination) {
         null -> MoreRootList(
             viewModel = viewModel,
-            onSelect = onSelectDestination,
+            onSelect = { dest ->
+                // بررسی قفل بودن برای کاربران عادی
+                val isProDest = dest in listOf(MoreDestination.FOCUS_ROOM, MoreDestination.ACTIVITY_STATS)
+                if (isProDest && !prefs.isProUser) {
+                    onSelectDestination(MoreDestination.PRO_UPGRADE)
+                } else {
+                    onSelectDestination(dest)
+                }
+            },
             onEditProfile = onEditProfile
         )
         MoreDestination.PRO_UPGRADE -> PremiumProScreen(
+            viewModel = viewModel,
             isPersian = isPersian,
             onBack = { onSelectDestination(null) }
         )
@@ -320,14 +331,16 @@ private fun MoreRootList(
             Icons.Rounded.HourglassBottom,
             if (isPersian) "اتاق تمرکز (پومودورو)" else "Focus Room (Pomodoro)",
             if (isPersian) "تایمر تمرکز عمیق، استراحت و ثبت دستاوردها" else "Deep focus timer, breaks & achievement logging",
-            accent = true
+            accent = true,
+            isProOnly = true
         ),
         MoreMenuEntry(
             MoreDestination.ACTIVITY_STATS,
             Icons.Rounded.QueryStats,
             stringResource(R.string.more_stats_title),
             stringResource(R.string.more_stats_sub),
-            accent = true
+            accent = true,
+            isProOnly = true
         ),
         MoreMenuEntry(
             MoreDestination.AI_HUB,
@@ -462,58 +475,60 @@ private fun MoreRootList(
             }
         }
 
-        // Pro Upgrade Promo Banner
-        item {
-            OutlinedCard(
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(MoreDestination.PRO_UPGRADE) }
-            ) {
-                Box(
+        // Pro Promo Banner (نمایش در صورت کاربر عادی بودن)
+        if (!prefs.isProUser) {
+            item {
+                OutlinedCard(
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                    MaterialTheme.colorScheme.surface
+                        .clickable { onSelect(MoreDestination.PRO_UPGRADE) }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                        MaterialTheme.colorScheme.surface
+                                    )
                                 )
                             )
-                        )
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(16.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            Surface(
+                                modifier = Modifier.size(46.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Star, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                                }
                             }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isPersian) "ارتقا به NOTO Pro" else "Upgrade to NOTO Pro",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isPersian) "ارتقا به NOTO Pro" else "Upgrade to NOTO Pro",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isPersian) "برنامه‌ریز انرژی، پومودورو و آمار پیشرفته" else "Energy planner, focus room & full charts",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
-                            Text(
-                                text = if (isPersian) "برنامه‌ریز انرژی، پومودورو و آمار پیشرفته" else "Energy planner, focus room & full charts",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
                     }
                 }
             }
@@ -524,7 +539,11 @@ private fun MoreRootList(
             NotoPreviewCard(cornerRadius = 24) {
                 Column {
                     items.forEachIndexed { index, entry ->
-                        MoreMenuItem(entry = entry, onClick = { onSelect(entry.destination) })
+                        MoreMenuItem(
+                            entry = entry,
+                            isProUser = prefs.isProUser,
+                            onClick = { onSelect(entry.destination) }
+                        )
                         if (index < items.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 74.dp),
@@ -609,6 +628,7 @@ private fun MoreRootList(
 @Composable
 private fun MoreMenuItem(
     entry: MoreMenuEntry,
+    isProUser: Boolean,
     onClick: () -> Unit
 ) {
     Row(
@@ -639,11 +659,27 @@ private fun MoreMenuItem(
             }
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                entry.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    fontWeight = FontWeight.Bold
+                )
+                if (entry.isProOnly && !isProUser) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "PRO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 entry.subtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
@@ -653,9 +689,10 @@ private fun MoreMenuItem(
             )
         }
         Icon(
-            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            if (entry.isProOnly && !isProUser) Icons.Rounded.Lock else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = if (entry.isProOnly && !isProUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (entry.isProOnly && !isProUser) Modifier.size(18.dp) else Modifier.size(24.dp)
         )
     }
 }
@@ -1257,6 +1294,41 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { SubScreenHeader(stringResource(R.string.more_settings_title), onBack) }
+
+        // Test/Developer Pro Switch
+        item {
+            OutlinedCard(
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (prefs.languageTag.startsWith("fa")) "وضعیت اشتراک NOTO Pro" else "NOTO Pro Status",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (prefs.isProUser) (if (prefs.languageTag.startsWith("fa")) "نسخه پرو فعال است ⭐" else "Pro Activated ⭐")
+                            else (if (prefs.languageTag.startsWith("fa")) "نسخه رایگان (تستی)" else "Free Version"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.isProUser,
+                        onCheckedChange = viewModel::setProUser
+                    )
+                }
+            }
+        }
+
         item {
             Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
