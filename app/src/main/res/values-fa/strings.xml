@@ -250,4 +250,10 @@
     <string name="difficulty_easy">آسان</string>
     <string name="difficulty_medium">متوسط</string>
     <string name="difficulty_hard">سخت</string>
+        <string name="smart_planner_card_title">پیشنهاد برای الان</string>
+    <string name="smart_planner_card_subtitle_morning">تمرکز صبحگاهی • انرژی %s</string>
+    <string name="smart_planner_card_subtitle_afternoon">تمرکز عصرگاهی • انرژی %s</string>
+    <string name="smart_planner_card_subtitle_night">تمرکز شبانه • انرژی %s</string>
+    <string name="smart_planner_empty">کاری در صف انتظار برای پیشنهاد وجود ندارد</string>
+    <string name="smart_planner_all_done">همه کارها انجام شده‌اند! خسته نباشید.</string>
 </resources>
