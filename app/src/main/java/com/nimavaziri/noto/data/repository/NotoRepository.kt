@@ -42,7 +42,6 @@ class NotoRepository(
     private val dao: NotoDao,
     private val activitySessionDao: ActivitySessionDao? = null
 ) {
-
     val projects: Flow<List<ProjectEntity>> = dao.observeProjects()
     val notes: Flow<List<NoteEntity>> = dao.observeNotes()
     val recentNotes: Flow<List<NoteEntity>> = dao.observeRecentNotes()
@@ -121,6 +120,7 @@ class NotoRepository(
         relatedNoteId: Long?,
         details: String = "",
         priority: String = "MEDIUM",
+        difficulty: String = "MEDIUM",
         zoneId: ZoneId = ZoneId.systemDefault()
     ): TaskEntity {
         val now = System.currentTimeMillis()
@@ -141,6 +141,7 @@ class NotoRepository(
             title = title.trim(),
             details = details.trim(),
             priority = priority.takeIf { it in setOf("LOW", "MEDIUM", "HIGH") } ?: "MEDIUM",
+            difficulty = difficulty.takeIf { it in setOf("EASY", "MEDIUM", "HARD") } ?: "MEDIUM",
             isCompleted = existing?.isCompleted ?: false,
             dueDateIso = effectiveDueDate,
             dueInstantUtcMillis = reminderUtc,
@@ -199,6 +200,7 @@ class NotoRepository(
                 title = current.title,
                 details = current.details,
                 priority = current.priority,
+                difficulty = current.difficulty,
                 isCompleted = false,
                 dueDateIso = nextDate.toString(),
                 dueInstantUtcMillis = nextReminderUtc,
@@ -228,7 +230,6 @@ class NotoRepository(
     suspend fun deleteTask(taskId: Long) = dao.deleteTask(taskId)
 
     /* -------- Interests Hub (Movies/Series, Sports, Reading, Gaming) -------- */
-
     suspend fun saveInterestItem(
         id: Long = 0,
         category: String,
@@ -278,7 +279,6 @@ class NotoRepository(
     suspend fun deleteInterestItem(id: Long) = dao.deleteInterestItem(id)
 
     /* -------- Simple Financial Manager (دخل و خرج) -------- */
-
     suspend fun addFinanceTransaction(
         type: String,
         amountToman: Long,
@@ -302,30 +302,23 @@ class NotoRepository(
     suspend fun deleteFinanceTransaction(id: Long) = dao.deleteFinanceTransaction(id)
 
     /* -------- Unified Search -------- */
-
     suspend fun searchAll(rawQuery: String): List<UnifiedSearchResult> {
         val normalized = PersianNormalizer.normalizeForSearch(rawQuery)
         if (normalized.isEmpty()) return emptyList()
-
         val ftsTokenQuery = normalized
             .split(' ')
             .filter { it.isNotBlank() }
             .joinToString(" ") { token -> "\"${token.replace("\"", "")}\"*" }
-
         val ftsTasks = runCatching { dao.searchTasksFts(ftsTokenQuery) }.getOrDefault(emptyList())
         val ftsNotes = runCatching { dao.searchNotesFts(ftsTokenQuery) }.getOrDefault(emptyList())
-
         val allTasks = dao.getAllTasksSnapshot()
         val allNotes = dao.getAllNotesSnapshot()
-
         val matchedTasks = (ftsTasks + allTasks.filter {
             PersianNormalizer.matchesQuery("${it.title} ${it.details}", rawQuery)
         }).distinctBy { it.id }
-
         val matchedNotes = (ftsNotes + allNotes.filter {
             PersianNormalizer.matchesQuery("${it.title} ${it.body} ${it.tags}", rawQuery)
         }).distinctBy { it.id }
-
         val out = mutableListOf<UnifiedSearchResult>()
         matchedTasks.forEach { t ->
             out += UnifiedSearchResult.TaskHit(
@@ -347,7 +340,6 @@ class NotoRepository(
     }
 
     /* -------- Backup -------- */
-
     suspend fun exportJsonBackup(): String = BackupCodec.encodeJson(
         projects = dao.getAllProjectsSnapshot(),
         notes = dao.getAllNotesSnapshot(),
@@ -370,11 +362,8 @@ class NotoRepository(
 
     suspend fun applyBackup(preview: BackupPreview, replaceExisting: Boolean) {
         val decoded = BackupCodec.toEntities(preview.payload)
-        // Only backups made with schema 4 or newer contain session data.
-        // Older backups leave the sessions on the device untouched.
         val backupHasSessions = preview.payload.schemaVersion >= 4
         val sessionDao = activitySessionDao
-
         if (replaceExisting) {
             dao.replaceWorkspace(
                 projects = decoded.projects,
@@ -392,7 +381,6 @@ class NotoRepository(
                 val newPid = dao.insertProject(p.copy(id = 0))
                 projectIdMap[p.id] = newPid
             }
-
             val noteIdMap = mutableMapOf<Long, Long>()
             for (n in decoded.notes) {
                 val newNid = dao.insertNote(
@@ -400,7 +388,6 @@ class NotoRepository(
                 )
                 noteIdMap[n.id] = newNid
             }
-
             for (t in decoded.tasks) {
                 dao.insertTask(
                     t.copy(
@@ -410,18 +397,14 @@ class NotoRepository(
                     )
                 )
             }
-
             for (item in decoded.interests) {
                 dao.insertInterestItem(item.copy(id = 0))
             }
-
             for (tx in decoded.finances) {
                 dao.insertFinanceTransaction(tx.copy(id = 0))
             }
-
             dao.rebuildNotesFts()
             dao.rebuildTasksFts()
-
             if (sessionDao != null && backupHasSessions && decoded.activitySessions.isNotEmpty()) {
                 sessionDao.insertAllSessions(decoded.activitySessions.map { it.copy(id = 0) })
             }
@@ -429,7 +412,6 @@ class NotoRepository(
     }
 
     /* -------- Podcast -------- */
-
     suspend fun saveFetchedPodcastFeed(
         title: String,
         feedUrl: String,
