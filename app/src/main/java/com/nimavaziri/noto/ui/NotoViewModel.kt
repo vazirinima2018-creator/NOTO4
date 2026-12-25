@@ -96,7 +96,8 @@ class NotoViewModel(
                     requestExactAlarm = true,
                     recurrenceRule = RecurrenceRule.NONE,
                     projectId = null,
-                    relatedNoteId = null
+                    relatedNoteId = null,
+                    difficulty = "MEDIUM"
                 )
                 TaskReminderScheduler.schedule(app, starterTask)
                 repository.addFinanceTransaction("INCOME", 15_000_000L, "حقوق و دستمزد", "دریافتی ماهانه", today)
@@ -129,7 +130,8 @@ class NotoViewModel(
                 requestExactAlarm = true,
                 recurrenceRule = RecurrenceRule.NONE,
                 projectId = null,
-                relatedNoteId = null
+                relatedNoteId = null,
+                difficulty = "MEDIUM"
             )
         }
     }
@@ -145,7 +147,8 @@ class NotoViewModel(
         projectId: Long?,
         relatedNoteId: Long?,
         details: String = "",
-        priority: String = "MEDIUM"
+        priority: String = "MEDIUM",
+        difficulty: String = "MEDIUM"
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -160,7 +163,8 @@ class NotoViewModel(
                 projectId = projectId,
                 relatedNoteId = relatedNoteId,
                 details = details,
-                priority = priority
+                priority = priority,
+                difficulty = difficulty
             )
             if (saved.reminderInstantUtcMillis != null) {
                 TaskReminderScheduler.schedule(app, saved)
