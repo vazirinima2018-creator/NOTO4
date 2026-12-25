@@ -3,6 +3,7 @@ package com.nimavaziri.noto.data.repository
 import com.nimavaziri.noto.data.backup.BackupCodec
 import com.nimavaziri.noto.data.backup.BackupPreview
 import com.nimavaziri.noto.data.local.ActivitySessionDao
+import com.nimavaziri.noto.data.local.ActivitySessionEntity
 import com.nimavaziri.noto.data.local.FinanceTransactionEntity
 import com.nimavaziri.noto.data.local.InterestItemEntity
 import com.nimavaziri.noto.data.local.NotoDao
@@ -17,6 +18,7 @@ import com.nimavaziri.noto.domain.time.ReminderTimeCalculator
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 sealed interface UnifiedSearchResult {
     val id: Long
@@ -50,6 +52,8 @@ class NotoRepository(
     val financeTransactions: Flow<List<FinanceTransactionEntity>> = dao.observeFinanceTransactions()
     val podcastFeeds: Flow<List<PodcastFeedEntity>> = dao.observePodcastFeeds()
     val podcastEpisodes: Flow<List<PodcastEpisodeEntity>> = dao.observePodcastEpisodes()
+    val activitySessions: Flow<List<ActivitySessionEntity>> =
+        activitySessionDao?.getAllSessionsFlow() ?: flowOf(emptyList())
 
     suspend fun saveProject(
         id: Long = 0,
@@ -301,6 +305,48 @@ class NotoRepository(
 
     suspend fun deleteFinanceTransaction(id: Long) = dao.deleteFinanceTransaction(id)
 
+    /* -------- Activity & Focus Session Management -------- */
+    suspend fun updateActivitySession(
+        id: Long,
+        title: String,
+        category: String,
+        totalDurationMillis: Long
+    ) {
+        val sessionDao = activitySessionDao ?: return
+        val existing = sessionDao.getSessionById(id) ?: return
+        sessionDao.updateSession(
+            existing.copy(
+                title = title.trim().ifBlank { existing.title },
+                category = category.trim().ifBlank { existing.category },
+                totalDurationMillis = totalDurationMillis.coerceAtLeast(0L),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteActivitySession(id: Long) {
+        activitySessionDao?.deleteSessionById(id)
+    }
+
+    suspend fun recordFocusSession(
+        title: String,
+        category: String,
+        durationMillis: Long
+    ): Long {
+        val sessionDao = activitySessionDao ?: return 0L
+        val now = System.currentTimeMillis()
+        val session = ActivitySessionEntity(
+            title = title.trim().ifBlank { "اتاق تمرکز" },
+            category = category.trim().ifBlank { "تمرکز" },
+            startedAtUtcMillis = now - durationMillis,
+            totalDurationMillis = durationMillis.coerceAtLeast(0L),
+            status = "ENDED",
+            createdAt = now,
+            updatedAt = now
+        )
+        return sessionDao.insertSession(session)
+    }
+
     /* -------- Unified Search -------- */
     suspend fun searchAll(rawQuery: String): List<UnifiedSearchResult> {
         val normalized = PersianNormalizer.normalizeForSearch(rawQuery)
@@ -444,6 +490,5 @@ class NotoRepository(
     }
 
     suspend fun getEpisode(episodeId: Long): PodcastEpisodeEntity? = dao.getEpisodeById(episodeId)
-
     suspend fun getPendingReminderTasks(): List<TaskEntity> = dao.getPendingReminderTasks()
 }
