@@ -256,4 +256,7 @@
     <string name="smart_planner_card_subtitle_night">تمرکز شبانه • انرژی %s</string>
     <string name="smart_planner_empty">کاری در صف انتظار برای پیشنهاد وجود ندارد</string>
     <string name="smart_planner_all_done">همه کارها انجام شده‌اند! خسته نباشید.</string>
+        <string name="action_edit_task">ویرایش کار</string>
+    <string name="action_clear">پاک کردن</string>
+    <string name="search_hint">جستجو در یادداشت‌ها، کارها و پروژه‌ها…</string>
 </resources>
