@@ -22,8 +22,24 @@ class SmartTaskSuggesterTest {
 
     @Test
     fun lowEnergy_prioritizesEasyTasksOverHardTasks() {
-        val easyTask = TaskEntity(id = 1, title = "پاسخ به پیام", difficulty = "EASY", priority = "MEDIUM", createdAt = 0L, updatedAt = 0L)
-        val hardTask = TaskEntity(id = 2, title = "حل مسئله پیچیده", difficulty = "HARD", priority = "MEDIUM", createdAt = 0L, updatedAt = 0L)
+        val easyTask = TaskEntity(
+            id = 1,
+            title = "پاسخ به پیام",
+            normalizedTitle = "پاسخ به پیام",
+            difficulty = "EASY",
+            priority = "MEDIUM",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
+        val hardTask = TaskEntity(
+            id = 2,
+            title = "حل مسئله پیچیده",
+            normalizedTitle = "حل مسئله پیچیده",
+            difficulty = "HARD",
+            priority = "MEDIUM",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
 
         val suggestions = SmartTaskSuggester.suggestTasks(
             tasks = listOf(hardTask, easyTask),
@@ -36,8 +52,24 @@ class SmartTaskSuggesterTest {
 
     @Test
     fun highEnergy_prioritizesHardTasksOverEasyTasks() {
-        val easyTask = TaskEntity(id = 1, title = "مرتب‌سازی میز", difficulty = "EASY", priority = "MEDIUM", createdAt = 0L, updatedAt = 0L)
-        val hardTask = TaskEntity(id = 2, title = "طراحی معماری سیستم", difficulty = "HARD", priority = "MEDIUM", createdAt = 0L, updatedAt = 0L)
+        val easyTask = TaskEntity(
+            id = 1,
+            title = "مرتب‌سازی میز",
+            normalizedTitle = "مرتب‌سازی میز",
+            difficulty = "EASY",
+            priority = "MEDIUM",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
+        val hardTask = TaskEntity(
+            id = 2,
+            title = "طراحی معماری سیستم",
+            normalizedTitle = "طراحی معماری سیستم",
+            difficulty = "HARD",
+            priority = "MEDIUM",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
 
         val suggestions = SmartTaskSuggester.suggestTasks(
             tasks = listOf(easyTask, hardTask),
@@ -50,8 +82,24 @@ class SmartTaskSuggesterTest {
 
     @Test
     fun completedTasks_areNeverSuggested() {
-        val completedTask = TaskEntity(id = 1, title = "کار تمام‌شده", isCompleted = true, difficulty = "EASY", createdAt = 0L, updatedAt = 0L)
-        val openTask = TaskEntity(id = 2, title = "کار باز", isCompleted = false, difficulty = "EASY", createdAt = 0L, updatedAt = 0L)
+        val completedTask = TaskEntity(
+            id = 1,
+            title = "کار تمام‌شده",
+            normalizedTitle = "کار تمام‌شده",
+            isCompleted = true,
+            difficulty = "EASY",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
+        val openTask = TaskEntity(
+            id = 2,
+            title = "کار باز",
+            normalizedTitle = "کار باز",
+            isCompleted = false,
+            difficulty = "EASY",
+            createdAt = 0L,
+            updatedAt = 0L
+        )
 
         val suggestions = SmartTaskSuggester.suggestTasks(
             tasks = listOf(completedTask, openTask),
