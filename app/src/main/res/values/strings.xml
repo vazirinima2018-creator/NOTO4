@@ -256,4 +256,7 @@
     <string name="smart_planner_card_subtitle_night">Night focus • %s Energy</string>
     <string name="smart_planner_empty">No pending tasks to recommend right now</string>
     <string name="smart_planner_all_done">All tasks completed! Great job.</string>
+        <string name="action_edit_task">Edit Task</string>
+    <string name="action_clear">Clear</string>
+    <string name="search_hint">Search notes, tasks, and projects…</string>
 </resources>
