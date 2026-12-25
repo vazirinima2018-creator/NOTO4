@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,14 +60,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.R
 import com.nimavaziri.noto.data.CalendarEventEntity
-import com.nimavaziri.noto.data.EnergyLevel
 import com.nimavaziri.noto.data.NoteEntity
 import com.nimavaziri.noto.data.ProjectEntity
 import com.nimavaziri.noto.data.TaskEntity
 import com.nimavaziri.noto.data.VoiceRecording
+import com.nimavaziri.noto.data.preferences.EnergyLevel
 import com.nimavaziri.noto.online.OnlineGateway
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 enum class TopTab(
@@ -85,13 +89,19 @@ enum class TopTab(
 @Composable
 fun NotoApp(
     viewModel: NotoViewModel,
-    onlineGateway: OnlineGateway? = null
+    onlineGateway: OnlineGateway
 ) {
-    val notes by viewModel.allNotes.collectAsState(initial = emptyList())
-    val tasks by viewModel.allTasks.collectAsState(initial = emptyList())
-    val projects by viewModel.allProjects.collectAsState(initial = emptyList())
-    val calendarEvents by viewModel.allEvents.collectAsState(initial = emptyList())
-    val voiceRecordings by viewModel.allVoiceRecordings.collectAsState(initial = emptyList())
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val calendarEvents by viewModel.events.collectAsStateWithLifecycle()
+    val voiceRecordings by viewModel.voiceRecordings.collectAsStateWithLifecycle()
+
+    val isPersian = prefs.languageTag.startsWith("fa")
+    val todayIso = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
 
     // Activity Stopwatch state
     val isStopwatchRunning by viewModel.isStopwatchRunning.collectAsState(initial = false)
@@ -100,21 +110,16 @@ fun NotoApp(
     val activeActivityCategory by viewModel.activeActivityCategory.collectAsState(initial = "")
     val activeActivityColor by viewModel.activeActivityColor.collectAsState(initial = 0)
 
-    // Energy levels for Smart Planner
-    val morningEnergy by viewModel.userPreferences.morningEnergyLevel.collectAsState(initial = EnergyLevel.HIGH)
-    val afternoonEnergy by viewModel.userPreferences.afternoonEnergyLevel.collectAsState(initial = EnergyLevel.MEDIUM)
-    val nightEnergy by viewModel.userPreferences.nightEnergyLevel.collectAsState(initial = EnergyLevel.LOW)
-
     var selectedTab by rememberSaveable { mutableStateOf(TopTab.TODAY) }
+    var moreDestination by rememberSaveable { mutableStateOf<MoreDestination?>(null) }
+    var showProfileDialog by rememberSaveable { mutableStateOf(false) }
     var showFullStopwatch by rememberSaveable { mutableStateOf(false) }
 
-    val isPersian = Locale.getDefault().language == "fa"
-
-    BackHandler(enabled = showFullStopwatch || selectedTab != TopTab.TODAY) {
-        if (showFullStopwatch) {
-            showFullStopwatch = false
-        } else {
-            selectedTab = TopTab.TODAY
+    BackHandler(enabled = showFullStopwatch || (selectedTab == TopTab.MORE && moreDestination != null) || selectedTab != TopTab.TODAY) {
+        when {
+            showFullStopwatch -> showFullStopwatch = false
+            selectedTab == TopTab.MORE && moreDestination != null -> moreDestination = null
+            else -> selectedTab = TopTab.TODAY
         }
     }
 
@@ -172,6 +177,9 @@ fun NotoApp(
                                     if (showFullStopwatch) {
                                         showFullStopwatch = false
                                     }
+                                    if (selectedTab == tab && tab == TopTab.MORE) {
+                                        moreDestination = null
+                                    }
                                     selectedTab = tab
                                 }
                             )
@@ -194,9 +202,9 @@ fun NotoApp(
                         projects = projects,
                         calendarEvents = calendarEvents,
                         voiceRecordings = voiceRecordings,
-                        morningEnergy = morningEnergy,
-                        afternoonEnergy = afternoonEnergy,
-                        nightEnergy = nightEnergy,
+                        morningEnergy = prefs.morningEnergy,
+                        afternoonEnergy = prefs.afternoonEnergy,
+                        nightEnergy = prefs.nightEnergy,
                         onTaskToggle = { task -> viewModel.toggleTask(task) },
                         onTaskClick = { _ -> selectedTab = TopTab.TASKS },
                         onNavigateToTasks = { selectedTab = TopTab.TASKS },
@@ -210,12 +218,23 @@ fun NotoApp(
                 TopTab.CALENDAR -> CalendarContainerScreen(viewModel = viewModel)
                 TopTab.PROJECTS -> ProjectsContainerScreen(viewModel = viewModel)
                 TopTab.MORE -> MoreContainerScreen(
+                    destination = moreDestination,
+                    onSelectDestination = { moreDestination = it },
                     viewModel = viewModel,
                     onlineGateway = onlineGateway,
-                    onOpenStopwatch = { showFullStopwatch = true }
+                    todayIso = todayIso,
+                    onEditProfile = { showProfileDialog = true }
                 )
             }
         }
+    }
+
+    // Profile Edit Dialog
+    if (showProfileDialog) {
+        ProfileEditDialog(
+            viewModel = viewModel,
+            onDismiss = { showProfileDialog = false }
+        )
     }
 
     // Fullscreen Stopwatch Dialog
@@ -225,7 +244,6 @@ fun NotoApp(
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             ActivityStopwatchScreen(
-                viewModel = viewModel,
                 isPersian = isPersian,
                 onClose = { showFullStopwatch = false }
             )
