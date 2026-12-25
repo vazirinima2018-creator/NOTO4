@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PodcastEpisodeEntity::class,
         ActivitySessionEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class NotoDatabase : RoomDatabase() {
@@ -140,7 +140,6 @@ abstract class NotoDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                // Fill the search tables from the existing notes and tasks.
                 db.execSQL("INSERT INTO `notes_fts`(`notes_fts`) VALUES('rebuild')")
                 db.execSQL("INSERT INTO `tasks_fts`(`tasks_fts`) VALUES('rebuild')")
             }
@@ -148,7 +147,6 @@ abstract class NotoDatabase : RoomDatabase() {
 
         /**
          * Adds the activity_sessions table for the activity stopwatch.
-         * Only creates a new table. Existing tables and rows are not changed.
          */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -169,6 +167,16 @@ abstract class NotoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration 5 to 6: Adds task difficulty column for Energy-based Smart Planning.
+         * Existing tasks default to 'MEDIUM'.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `difficulty` TEXT NOT NULL DEFAULT 'MEDIUM'")
+            }
+        }
+
         fun getInstance(context: Context): NotoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -176,7 +184,7 @@ abstract class NotoDatabase : RoomDatabase() {
                     NotoDatabase::class.java,
                     "noto_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }
