@@ -6,22 +6,26 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
 }
+
 val isBuildingBundle = gradle.startParameter.taskNames.any {
     it.contains("bundle", ignoreCase = true)
 }
+
 android {
     namespace = "com.nimavaziri.noto"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.nimavaziri.noto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "1.4.0"
+        versionCode = 200
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+
         // When building AAB bundles, ensure both 64-bit and 32-bit ABIs (+ emulator ABIs) are packaged.
         if (isBuildingBundle) {
             ndk {
@@ -29,6 +33,7 @@ android {
             }
         }
     }
+
     flavorDimensions += "connectivity"
     productFlavors {
         create("offline") {
@@ -44,6 +49,7 @@ android {
             resValue("string", "flavor_label", "Online")
         }
     }
+
     splits {
         abi {
             isEnable = !isBuildingBundle
@@ -52,6 +58,7 @@ android {
             isUniversalApk = true
         }
     }
+
     bundle {
         abi {
             enableSplit = true
@@ -61,18 +68,19 @@ android {
             enableSplit = false
         }
     }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
         release {
-            // Release artifact left unsigned unless external signing env vars are supplied by owner
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+
             val keystorePath = System.getenv("NOTO_KEYSTORE_PATH")
             if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
                 signingConfigs.create("externalRelease") {
@@ -82,35 +90,41 @@ android {
                     keyPassword = System.getenv("NOTO_KEY_PASSWORD")
                 }.also { signingConfig = it }
             } else {
-                // Sign installable APKs with standard Android debug key when no private release key is supplied
                 signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = "17"
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
 }
+
 room {
     schemaDirectory("$projectDir/schemas")
 }
+
 ksp {
     arg("room.incremental", "true")
     arg("room.generateKotlin", "true")
 }
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -132,11 +146,13 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+
     // Strictly isolated to the 'online' product flavor:
     // Offline flavor never links Media3 HTTP playback or Custom Tabs browser helpers.
     "onlineImplementation"(libs.androidx.media3.exoplayer)
     "onlineImplementation"(libs.androidx.media3.common)
     "onlineImplementation"(libs.androidx.browser)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
