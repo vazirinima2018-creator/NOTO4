@@ -333,6 +333,10 @@ class NotoViewModel(
         viewModelScope.launch { preferencesRepository.setPinPodcast(pinned) }
     }
 
+    fun setProUser(isPro: Boolean) {
+        viewModelScope.launch { preferencesRepository.setProUser(isPro) }
+    }
+
     fun setMorningEnergy(level: EnergyLevel) {
         viewModelScope.launch { preferencesRepository.setMorningEnergy(level) }
     }
