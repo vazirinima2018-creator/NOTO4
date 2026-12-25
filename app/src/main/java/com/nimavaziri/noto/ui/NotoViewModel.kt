@@ -296,9 +296,9 @@ class NotoViewModel(
     }
 
     /* -------- Activity & Focus Session Management -------- */
-    fun updateActivitySession(id: Long, title: String, category: String, durationMillis: Long) {
+    fun updateActivitySession(id: Long, activityName: String, accumulatedMs: Long) {
         viewModelScope.launch {
-            repository.updateActivitySession(id, title, category, durationMillis)
+            repository.updateActivitySession(id, activityName, accumulatedMs)
         }
     }
 
@@ -308,9 +308,9 @@ class NotoViewModel(
         }
     }
 
-    fun recordFocusSession(title: String, category: String, durationMillis: Long) {
+    fun recordFocusSession(activityName: String, durationMillis: Long) {
         viewModelScope.launch {
-            repository.recordFocusSession(title, category, durationMillis)
+            repository.recordFocusSession(activityName, durationMillis)
         }
     }
 
