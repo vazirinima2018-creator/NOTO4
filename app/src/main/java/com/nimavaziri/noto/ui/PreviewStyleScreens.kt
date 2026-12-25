@@ -1317,4 +1317,470 @@ fun PreviewNotesScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        
+        item {
+            Column {
+                Text(
+                    stringResource(R.string.nav_notes),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    stringResource(R.string.notes_count_format, notoDigits(notes.size, isPersian)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PreviewFilterChip(
+                    label = stringResource(R.string.filter_all),
+                    selected = !onlyPinned && selectedProject == "all" && selectedTag == null,
+                    onClick = {
+                        onlyPinned = false
+                        selectedProject = "all"
+                        selectedTag = null
+                    }
+                )
+                PreviewFilterChip(
+                    label = stringResource(R.string.filter_pinned),
+                    selected = onlyPinned,
+                    onClick = { onlyPinned = !onlyPinned },
+                    accent = true
+                )
+                projects.forEach { project ->
+                    PreviewFilterChip(
+                        label = project.name,
+                        selected = selectedProject == project.id.toString(),
+                        onClick = {
+                            selectedProject =
+                                if (selectedProject == project.id.toString()) "all" else project.id.toString()
+                        },
+                        dotColor = projectMarkerColor(project, MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+        }
+        if (allTags.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    allTags.forEach { tag ->
+                        PreviewFilterChip(
+                            label = "#$tag",
+                            selected = selectedTag == tag,
+                            onClick = { selectedTag = if (selectedTag == tag) null else tag },
+                            compact = true
+                        )
+                    }
+                }
+            }
+        }
+        if (visibleNotes.isEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    EmptyPreviewCard(
+                        title = stringResource(R.string.empty_notes_filter_title),
+                        body = stringResource(R.string.empty_notes_filter_body)
+                    )
+                    if (notes.isEmpty()) {
+                        Text(
+                            stringResource(R.string.starter_heading),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(onClick = { onPickStarter(dailyTitle, dailyBody) }) {
+                                Text(dailyTitle)
+                            }
+                            OutlinedButton(onClick = { onPickStarter(shoppingTitle, shoppingBody) }) {
+                                Text(shoppingTitle)
+                            }
+                            OutlinedButton(onClick = { onPickStarter(meetingTitle, meetingBody) }) {
+                                Text(meetingTitle)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            items(visibleNotes, key = { "preview-note-card-${it.id}" }) { note ->
+                val project = note.projectId?.let { projectsById[it] }
+                val linkedCount = tasks.count { it.relatedNoteId == note.id }
+                val noteTags = parseNoteTags(note.tags)
+                val updatedDate = Instant.ofEpochMilli(note.updatedAt)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString()
+                NotoPreviewCard(
+                    cornerRadius = 24,
+                    onClick = { onOpenNote(note) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                note.title.ifBlank { cleanMarkdownPreview(note.body).take(54) },
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (note.isPinned) {
+                                Icon(
+                                    Icons.Rounded.PushPin,
+                                    contentDescription = stringResource(R.string.filter_pinned),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                        Text(
+                            cleanMarkdownPreview(note.body).ifBlank {
+                                stringResource(R.string.note_empty_preview)
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 21.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (noteTags.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                noteTags.take(3).forEach { tag ->
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ) {
+                                        Text(
+                                            "#$tag",
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (project != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(
+                                                    projectMarkerColor(project, MaterialTheme.colorScheme.primary),
+                                                    CircleShape
+                                                )
+                                        )
+                                        Text(
+                                            project.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (linkedCount > 0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Link,
+                                            null,
+                                            Modifier.size(13.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            stringResource(
+                                                R.string.linked_tasks_short_format,
+                                                notoDigits(linkedCount, isPersian)
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                JalaliCalendar.formatNumeric(updatedDate, isPersian),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun PreviewProjectsScreen(
+    isPersian: Boolean,
+    projects: List<ProjectEntity>,
+    tasks: List<TaskEntity>,
+    notes: List<NoteEntity>,
+    onBack: () -> Unit,
+    onSaveProject: (Long, String, String?, String) -> Unit,
+    onDeleteProject: (Long) -> Unit
+) {
+    var editorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var colorHex by rememberSaveable { mutableStateOf("#286B5D") }
+    val colors = listOf("#286B5D", "#8F4E32", "#3B5668", "#836025", "#6B4758", "#5B6B3A")
+    fun openNew() {
+        editingId = null
+        name = ""
+        description = ""
+        colorHex = colors.first()
+        editorOpen = true
+    }
+    fun openEdit(project: ProjectEntity) {
+        editingId = project.id
+        name = project.name
+        description = project.description
+        colorHex = project.colorHex ?: colors.first()
+        editorOpen = true
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_close))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.projects_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        stringResource(R.string.projects_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = ::openNew,
+                    modifier = Modifier.defaultMinSize(minHeight = 46.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.action_new_project))
+                }
+            }
+        }
+        if (projects.isEmpty()) {
+            item {
+                EmptyPreviewCard(
+                    title = stringResource(R.string.projects_title),
+                    body = stringResource(R.string.projects_empty)
+                )
+            }
+        } else {
+            items(projects, key = { "preview-project-${it.id}" }) { project ->
+                val projectTasks = tasks.filter { it.projectId == project.id }
+                val openTasks = projectTasks.count { !it.isCompleted }
+                val notesCount = notes.count { it.projectId == project.id }
+                NotoPreviewCard(onClick = { openEdit(project) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 5.dp)
+                                .size(16.dp)
+                                .background(
+                                    projectMarkerColor(project, MaterialTheme.colorScheme.primary),
+                                    CircleShape
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                project.name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (project.description.isNotBlank()) {
+                                Text(
+                                    project.description,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                stringResource(
+                                    R.string.project_counts_format,
+                                    notoDigits(openTasks, isPersian),
+                                    notoDigits(projectTasks.size, isPersian),
+                                    notoDigits(notesCount, isPersian)
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }
+    }
+    if (editorOpen) {
+        ModalBottomSheet(onDismissRequest = { editorOpen = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(
+                                if (editingId == null) R.string.action_new_project else R.string.project_edit
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (editingId != null) {
+                            Text(
+                                stringResource(R.string.project_delete_note),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (editingId != null) {
+                        IconButton(
+                            onClick = {
+                                editingId?.let(onDeleteProject)
+                                editorOpen = false
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.project_name_label)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.project_description_label)) },
+                    minLines = 2,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Text(
+                    stringResource(R.string.project_marker_color),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    colors.forEach { hex ->
+                        val color = runCatching {
+                            Color(android.graphics.Color.parseColor(hex))
+                        }.getOrDefault(MaterialTheme.colorScheme.primary)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(color, RoundedCornerShape(16.dp))
+                                .border(
+                                    width = if (colorHex == hex) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .clickable { colorHex = hex }
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            onSaveProject(editingId ?: 0L, name, colorHex, description)
+                            editorOpen = false
+                        }
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        stringResource(
+                            if (editingId == null) R.string.project_create else R.string.action_save
+                        )
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}
