@@ -67,6 +67,7 @@ import com.nimavaziri.noto.data.ProjectEntity
 import com.nimavaziri.noto.data.TaskEntity
 import com.nimavaziri.noto.data.VoiceRecording
 import com.nimavaziri.noto.online.OnlineGateway
+import java.util.Locale
 
 enum class TopTab(
     val titleRes: Int,
@@ -106,6 +107,8 @@ fun NotoApp(
 
     var selectedTab by rememberSaveable { mutableStateOf(TopTab.TODAY) }
     var showFullStopwatch by rememberSaveable { mutableStateOf(false) }
+
+    val isPersian = Locale.getDefault().language == "fa"
 
     BackHandler(enabled = showFullStopwatch || selectedTab != TopTab.TODAY) {
         if (showFullStopwatch) {
@@ -223,7 +226,8 @@ fun NotoApp(
         ) {
             ActivityStopwatchScreen(
                 viewModel = viewModel,
-                onBack = { showFullStopwatch = false }
+                isPersian = isPersian,
+                onClose = { showFullStopwatch = false }
             )
         }
     }
@@ -245,7 +249,7 @@ private fun NotoBottomNavItem(
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         BadgedBox(
