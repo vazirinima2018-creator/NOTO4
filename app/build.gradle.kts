@@ -26,13 +26,6 @@ android {
             useSupportLibrary = true
         }
 
-        // Myket In-App Billing Config
-        val marketApplicationId = "ir.mservices.market"
-        val marketBindAddress = "ir.mservices.market.InAppBillingService.BIND"
-        manifestPlaceholders["marketApplicationId"] = marketApplicationId
-        manifestPlaceholders["marketBindAddress"] = marketBindAddress
-        manifestPlaceholders["marketPermission"] = "$marketApplicationId.BILLING"
-
         buildConfigField(
             "String",
             "IAB_PUBLIC_KEY",
@@ -120,6 +113,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     packaging {
@@ -159,9 +153,6 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-
-    // Myket In-App Billing SDK 2.2 (Compatible with Kotlin 2.0)
-    implementation("ir.myket:billing:2.2")
 
     // Strictly isolated to the 'online' product flavor:
     "onlineImplementation"(libs.androidx.media3.exoplayer)
