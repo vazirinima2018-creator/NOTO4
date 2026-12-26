@@ -1,7 +1,18 @@
 package com.nimavaziri.noto.ui
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.IBinder
+import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,7 +27,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -24,10 +34,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.vending.billing.IInAppBillingService
 import com.nimavaziri.noto.BuildConfig
-import ir.myket.billingclient.IabHelper
+import org.json.JSONObject
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 
 private const val SKU_PRO_LIFETIME = "noto_pro_lifetime"
+
+private object MyketSecurity {
+    fun verifyPurchase(base64PublicKey: String, signedData: String, signature: String): Boolean {
+        if (signedData.isBlank() || base64PublicKey.isBlank() || signature.isBlank()) return false
+        return try {
+            val keyFactory = KeyFactory.getInstance("RSA")
+            val decodedKey = Base64.decode(base64PublicKey, Base64.DEFAULT)
+            val publicKey = keyFactory.generatePublic(X509EncodedKeySpec(decodedKey))
+            val sig = Signature.getInstance("SHA1withRSA")
+            sig.initVerify(publicKey)
+            sig.update(signedData.toByteArray(Charsets.UTF_8))
+            sig.verify(Base64.decode(signature, Base64.DEFAULT))
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,50 +68,29 @@ fun PremiumProScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-    var isBillingReady by remember { mutableStateOf(false) }
+    var billingService by remember { mutableStateOf<IInAppBillingService?>(null) }
     var isCheckingPurchase by remember { mutableStateOf(false) }
-    var iabHelper by remember { mutableStateOf<IabHelper?>(null) }
 
-    // Initialize Myket Billing Helper
-    DisposableEffect(Unit) {
-        val helper = IabHelper(context, BuildConfig.IAB_PUBLIC_KEY).apply {
-            enableDebugLogging(BuildConfig.DEBUG, "NotoMyketBilling")
-        }
-        iabHelper = helper
+    val buyLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val purchaseData = result.data?.getStringExtra("INAPP_PURCHASE_DATA").orEmpty()
+            val dataSignature = result.data?.getStringExtra("INAPP_DATA_SIGNATURE").orEmpty()
 
-        helper.startSetup { result ->
-            if (result.isSuccess) {
-                isBillingReady = true
-                // Query inventory to restore previous purchases automatically
-                helper.queryInventoryAsync(true, listOf(SKU_PRO_LIFETIME)) { invResult, inventory ->
-                    if (invResult.isSuccess && inventory != null) {
-                        val purchase = inventory.getPurchase(SKU_PRO_LIFETIME)
-                        if (purchase != null) {
-                            viewModel.setProUser(true)
-                        }
-                    }
-                }
-            }
-        }
-
-        onDispose {
-            try {
-                helper.dispose()
-            } catch (_: Exception) {}
-            iabHelper = null
-        }
-    }
-
-    val launchBuyFlow = {
-        if (activity != null && iabHelper != null && isBillingReady) {
-            try {
-                iabHelper?.launchPurchaseFlow(
-                    activity,
-                    SKU_PRO_LIFETIME,
-                    { result, purchase ->
-                        if (result.isSuccess && purchase != null) {
+            if (purchaseData.isNotBlank() && dataSignature.isNotBlank()) {
+                val isValid = MyketSecurity.verifyPurchase(
+                    BuildConfig.IAB_PUBLIC_KEY,
+                    purchaseData,
+                    dataSignature
+                )
+                if (isValid) {
+                    try {
+                        val jo = JSONObject(purchaseData)
+                        val sku = jo.optString("productId")
+                        val state = jo.optInt("purchaseState", -1)
+                        if (sku == SKU_PRO_LIFETIME && state == 0) {
                             viewModel.setProUser(true)
                             Toast.makeText(
                                 context,
@@ -88,66 +98,157 @@ fun PremiumProScreen(
                                 else "Purchase successful! NOTO Pro activated ⭐",
                                 Toast.LENGTH_LONG
                             ).show()
-                        } else if (result.response != IabHelper.IABHELPER_USER_CANCELLED) {
-                            Toast.makeText(
-                                context,
-                                if (isPersian) "خطا در فرآیند پرداخت مایکت: ${result.message}"
-                                else "Payment failed: ${result.message}",
-                                Toast.LENGTH_SHORT
-                            ).show()
                         }
-                    },
-                    "noto_secure_payload_${System.currentTimeMillis()}"
+                    } catch (_: Exception) {}
+                } else {
+                    Toast.makeText(
+                        context,
+                        if (isPersian) "خطا در اعتبارسنجی امضای خرید مایکت" else "Purchase signature verification failed",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    // Connect to Myket Billing Service via AIDL IPC
+    DisposableEffect(Unit) {
+        val serviceConnection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                val iab = IInAppBillingService.Stub.asInterface(service)
+                billingService = iab
+
+                // Check existing owned purchases
+                try {
+                    val ownedItems = iab.getPurchases(3, context.packageName, "inapp", null)
+                    val response = ownedItems?.getInt("RESPONSE_CODE", -1) ?: -1
+                    if (response == 0) {
+                        val ownedSkus = ownedItems?.getStringArrayList("INAPP_PURCHASE_ITEM_LIST")
+                        val purchaseDataList = ownedItems?.getStringArrayList("INAPP_PURCHASE_DATA_LIST")
+                        val signatureList = ownedItems?.getStringArrayList("INAPP_DATA_SIGNATURE_LIST")
+
+                        if (ownedSkus != null && purchaseDataList != null && signatureList != null) {
+                            for (i in ownedSkus.indices) {
+                                if (ownedSkus[i] == SKU_PRO_LIFETIME) {
+                                    val data = purchaseDataList[i]
+                                    val sig = signatureList[i]
+                                    if (MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, data, sig)) {
+                                        viewModel.setProUser(true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                billingService = null
+            }
+        }
+
+        val intent = Intent("ir.mservices.market.InAppBillingService.BIND").apply {
+            setPackage("ir.mservices.market")
+        }
+        try {
+            context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+        } catch (_: Exception) {}
+
+        onDispose {
+            try {
+                context.unbindService(serviceConnection)
+            } catch (_: Exception) {}
+            billingService = null
+        }
+    }
+
+    val launchBuyFlow = {
+        val service = billingService
+        if (service != null) {
+            try {
+                val buyBundle = service.getBuyIntent(
+                    3,
+                    context.packageName,
+                    SKU_PRO_LIFETIME,
+                    "inapp",
+                    "noto_payload_${System.currentTimeMillis()}"
                 )
+                val response = buyBundle.getInt("RESPONSE_CODE", -1)
+                val pendingIntent = buyBundle.getParcelable<PendingIntent>("BUY_INTENT")
+                if (response == 0 && pendingIntent != null) {
+                    val request = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                    buyLauncher.launch(request)
+                } else {
+                    Toast.makeText(
+                        context,
+                        if (isPersian) "خطا در شروع پرداخت مایکت (کد: $response)" else "Failed to start Myket payment ($response)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             } catch (e: Exception) {
                 Toast.makeText(
                     context,
-                    if (isPersian) "خطا در اتصال به مایکت: ${e.localizedMessage}"
-                    else "Billing error: ${e.localizedMessage}",
+                    if (isPersian) "خطا در ارسال درخواست به مایکت: ${e.message}" else "Error: ${e.message}",
                     Toast.LENGTH_SHORT
                 ).show()
             }
         } else {
             Toast.makeText(
                 context,
-                if (isPersian) "در حال برقراری ارتباط با مایکت، لطفاً چند لحظه بعد تلاش کنید..."
-                else "Connecting to Myket, please wait...",
+                if (isPersian) "برنامه مایکت روی گوشی یافت نشد یا در حال اتصال است..." else "Myket app not ready...",
                 Toast.LENGTH_SHORT
             ).show()
         }
     }
 
     val restorePurchases = {
-        if (iabHelper != null && isBillingReady) {
+        val service = billingService
+        if (service != null) {
             isCheckingPurchase = true
-            iabHelper?.queryInventoryAsync(true, listOf(SKU_PRO_LIFETIME)) { invResult, inventory ->
+            try {
+                val ownedItems = service.getPurchases(3, context.packageName, "inapp", null)
+                val response = ownedItems?.getInt("RESPONSE_CODE", -1) ?: -1
                 isCheckingPurchase = false
-                if (invResult.isSuccess && inventory != null) {
-                    val purchase = inventory.getPurchase(SKU_PRO_LIFETIME)
-                    if (purchase != null) {
-                        viewModel.setProUser(true)
+                if (response == 0) {
+                    val ownedSkus = ownedItems?.getStringArrayList("INAPP_PURCHASE_ITEM_LIST")
+                    val purchaseDataList = ownedItems?.getStringArrayList("INAPP_PURCHASE_DATA_LIST")
+                    val signatureList = ownedItems?.getStringArrayList("INAPP_DATA_SIGNATURE_LIST")
+                    var found = false
+
+                    if (ownedSkus != null && purchaseDataList != null && signatureList != null) {
+                        for (i in ownedSkus.indices) {
+                            if (ownedSkus[i] == SKU_PRO_LIFETIME) {
+                                val data = purchaseDataList[i]
+                                val sig = signatureList[i]
+                                if (MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, data, sig)) {
+                                    viewModel.setProUser(true)
+                                    found = true
+                                    Toast.makeText(
+                                        context,
+                                        if (isPersian) "خرید قبلی شما با موفقیت بازیابی شد ⭐" else "Previous purchase restored ⭐",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    if (!found) {
                         Toast.makeText(
                             context,
-                            if (isPersian) "خرید قبلی شما با موفقیت بازیابی شد ⭐"
-                            else "Your previous purchase was restored ⭐",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        Toast.makeText(
-                            context,
-                            if (isPersian) "خریدی با این حساب مایکت یافت نشد."
-                            else "No active purchase found on this account.",
+                            if (isPersian) "خریدی با این حساب مایکت پیدا نشد." else "No purchase found on this account.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
                 } else {
                     Toast.makeText(
                         context,
-                        if (isPersian) "خطا در بررسی حساب مایکت"
-                        else "Failed to check Myket account",
+                        if (isPersian) "خطا در بررسی حساب مایکت" else "Failed to check account",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            } catch (_: Exception) {
+                isCheckingPurchase = false
             }
         }
     }
