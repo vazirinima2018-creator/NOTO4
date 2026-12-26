@@ -36,33 +36,41 @@ jobs:
     - name: Build Release APK
       run: ./gradlew assembleRelease --no-daemon
 
-    - name: Sign Release APK
+    - name: Generate Keystore and Sign APK
       run: |
-        APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-        if [ -n "$APK_PATH" ]; then
-          keytool -genkeypair -v \
-            -keystore noto-release-key.jks \
-            -alias noto_key \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "NotoReleaseKey2025!" \
-            -keypass "NotoReleaseKey2025!" \
-            -dname "CN=NOTO, OU=Development, O=Vaziri, L=Tehran, ST=Tehran, C=IR" || true
+        keytool -genkeypair -v \
+          -keystore noto-release-key.jks \
+          -alias noto_key \
+          -keyalg RSA \
+          -keysize 2048 \
+          -validity 10000 \
+          -storepass "NotoReleaseKey2025!" \
+          -keypass "NotoReleaseKey2025!" \
+          -dname "CN=NOTO, OU=Development, O=Vaziri, L=Tehran, ST=Tehran, C=IR" || true
 
-          BUILD_TOOLS_DIR=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
-          $BUILD_TOOLS_DIR/apksigner sign \
-            --ks noto-release-key.jks \
-            --ks-pass pass:NotoReleaseKey2025! \
-            --ks-key-alias noto_key \
-            --key-pass pass:NotoReleaseKey2025! \
-            --out app/build/outputs/apk/release/NOTO-v2.0.0-Release-Signed.apk \
-            "$APK_PATH"
-        fi
+        RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+        BUILD_TOOLS_DIR=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
 
-    - name: Upload Signed APK
+        $BUILD_TOOLS_DIR/zipalign -v -p 4 "$RAW_APK" app/build/outputs/apk/release/NOTO-v2.0.0-aligned.apk || cp "$RAW_APK" app/build/outputs/apk/release/NOTO-v2.0.0-aligned.apk
+
+        $BUILD_TOOLS_DIR/apksigner sign \
+          --ks noto-release-key.jks \
+          --ks-pass pass:NotoReleaseKey2025! \
+          --ks-key-alias noto_key \
+          --key-pass pass:NotoReleaseKey2025! \
+          --out app/build/outputs/apk/release/NOTO-v2.0.0-Release-Signed.apk \
+          app/build/outputs/apk/release/NOTO-v2.0.0-aligned.apk
+
+    - name: Upload Signed Release APK
       uses: actions/upload-artifact@v4
       with:
         name: NOTO-v2.0.0-Release-Signed-APK
-        path: app/build/outputs/apk/release/*.apk
+        path: app/build/outputs/apk/release/NOTO-v2.0.0-Release-Signed.apk
+        retention-days: 14
+
+    - name: Upload Keystore (Backup)
+      uses: actions/upload-artifact@v4
+      with:
+        name: noto-release-keystore
+        path: noto-release-key.jks
         retention-days: 14
