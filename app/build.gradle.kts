@@ -138,15 +138,6 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
-// Force all dependencies to use the project's Kotlin runtime version
-configurations.all {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-stdlib")) {
-            useVersion("2.0.21")
-        }
-    }
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -169,10 +160,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
-    // Myket In-App Billing SDK (excluding external conflicting kotlin dependencies)
-    implementation("ir.myket:billing:2.3") {
-        exclude(group = "org.jetbrains.kotlin")
-    }
+    // Myket In-App Billing SDK 2.2 (Compatible with Kotlin 2.0)
+    implementation("ir.myket:billing:2.2")
 
     // Strictly isolated to the 'online' product flavor:
     "onlineImplementation"(libs.androidx.media3.exoplayer)
