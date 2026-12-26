@@ -88,6 +88,11 @@ private val PRO_PLANS = listOf(
 
 private val PRO_SKUS = PRO_PLANS.map { it.sku }
 
+// Results of checking the account's owned purchases
+private const val SYNC_NONE = 0
+private const val SYNC_ACTIVE = 1
+private const val SYNC_EXPIRED = 2
+
 private object MyketSecurity {
     fun verifyPurchase(base64PublicKey: String, signedData: String, signature: String): Boolean {
         if (signedData.isBlank() || base64PublicKey.isBlank() || signature.isBlank()) return false
@@ -120,22 +125,37 @@ fun PremiumProScreen(
     var isCheckingPurchase by remember { mutableStateOf(false) }
     var selectedSku by remember { mutableStateOf(PRO_PLANS[1].sku) }
 
-    // Returns true if the account owns any NOTO Pro SKU with a valid signature
-    fun findOwnedProSku(iab: IInAppBillingService): Boolean {
-        val owned = iab.getPurchases(3, context.packageName, "inapp", null) ?: return false
-        if (owned.getInt("RESPONSE_CODE", -1) != 0) return false
-        val skus = owned.getStringArrayList("INAPP_PURCHASE_ITEM_LIST") ?: return false
-        val datas = owned.getStringArrayList("INAPP_PURCHASE_DATA_LIST") ?: return false
-        val sigs = owned.getStringArrayList("INAPP_DATA_SIGNATURE_LIST") ?: return false
+    // Clear pro access if a timed subscription has expired
+    LaunchedEffect(Unit) {
+        viewModel.checkProExpiry()
+    }
+
+    // Reads owned NOTO Pro purchases from Myket and grants access only for valid, unexpired ones
+    fun syncOwnedPlans(iab: IInAppBillingService): Int {
+        val owned = iab.getPurchases(3, context.packageName, "inapp", null) ?: return SYNC_NONE
+        if (owned.getInt("RESPONSE_CODE", -1) != 0) return SYNC_NONE
+        val skus = owned.getStringArrayList("INAPP_PURCHASE_ITEM_LIST") ?: return SYNC_NONE
+        val datas = owned.getStringArrayList("INAPP_PURCHASE_DATA_LIST") ?: return SYNC_NONE
+        val sigs = owned.getStringArrayList("INAPP_DATA_SIGNATURE_LIST") ?: return SYNC_NONE
+
+        var active = false
+        var expired = false
         for (i in skus.indices) {
-            if (skus[i] in PRO_SKUS &&
-                i < datas.size && i < sigs.size &&
-                MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, datas[i], sigs[i])
-            ) {
-                return true
+            if (skus[i] !in PRO_SKUS || i >= datas.size || i >= sigs.size) continue
+            if (!MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, datas[i], sigs[i])) continue
+            val purchaseTime = JSONObject(datas[i]).optLong("purchaseTime", 0L)
+            if (purchaseTime <= 0L) continue
+            if (viewModel.activateProPlan(skus[i], purchaseTime)) {
+                active = true
+            } else {
+                expired = true
             }
         }
-        return false
+        return when {
+            active -> SYNC_ACTIVE
+            expired -> SYNC_EXPIRED
+            else -> SYNC_NONE
+        }
     }
 
     val buyLauncher = rememberLauncherForActivityResult(
@@ -159,12 +179,15 @@ fun PremiumProScreen(
             val sku = jo.optString("productId")
             val state = jo.optInt("purchaseState", -1)
             if (sku in PRO_SKUS && state == 0) {
-                viewModel.setProUser(true)
-                Toast.makeText(
-                    context,
-                    t("پرداخت با موفقیت انجام شد! نوتو پرو فعال گردید ⭐", "Purchase successful! NOTO Pro activated ⭐"),
-                    Toast.LENGTH_LONG
-                ).show()
+                val purchaseTime = jo.optLong("purchaseTime", 0L).takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
+                if (viewModel.activateProPlan(sku, purchaseTime)) {
+                    Toast.makeText(
+                        context,
+                        t("پرداخت با موفقیت انجام شد! نوتو پرو فعال گردید ⭐", "Purchase successful! NOTO Pro activated ⭐"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         } catch (_: Exception) {
         }
@@ -177,7 +200,7 @@ fun PremiumProScreen(
                 val iab = IInAppBillingService.Stub.asInterface(service)
                 billingService = iab
                 try {
-                    if (findOwnedProSku(iab)) viewModel.setProUser(true)
+                    syncOwnedPlans(iab)
                 } catch (_: Exception) {
                 }
             }
@@ -253,15 +276,18 @@ fun PremiumProScreen(
         } else {
             isCheckingPurchase = true
             try {
-                if (findOwnedProSku(service)) {
-                    viewModel.setProUser(true)
-                    Toast.makeText(
+                when (syncOwnedPlans(service)) {
+                    SYNC_ACTIVE -> Toast.makeText(
                         context,
                         t("خرید قبلی شما با موفقیت بازیابی شد ⭐", "Previous purchase restored ⭐"),
                         Toast.LENGTH_LONG
                     ).show()
-                } else {
-                    Toast.makeText(
+                    SYNC_EXPIRED -> Toast.makeText(
+                        context,
+                        t("اشتراک قبلی شما منقضی شده است.", "Your previous subscription has expired."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    else -> Toast.makeText(
                         context,
                         t("خریدی با این حساب مایکت پیدا نشد.", "No purchase found on this account."),
                         Toast.LENGTH_SHORT
