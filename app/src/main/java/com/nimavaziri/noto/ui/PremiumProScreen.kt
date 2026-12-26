@@ -281,8 +281,15 @@ fun PremiumProScreen(
     val selectedPlan = PRO_PLANS.first { it.sku == selectedSku }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                ),
                 title = { Text(t("ارتقا به نوتو پرو", "Upgrade to NOTO Pro")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
