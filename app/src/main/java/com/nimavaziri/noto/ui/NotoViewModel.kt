@@ -1,6 +1,7 @@
 package com.nimavaziri.noto.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -41,33 +42,37 @@ class NotoViewModel(
     private val onlineGateway: OnlineGateway
 ) : AndroidViewModel(app) {
 
+    companion object {
+        private const val PRO_PREFS_NAME = "noto_pro_subscription"
+        private const val KEY_PRO_EXPIRES_AT = "pro_expires_at_millis"
+        private const val DAY_MS = 24L * 60L * 60L * 1000L
+
+        // SKU -> duration in days. Must match the products in the Myket panel.
+        private val PRO_DURATION_DAYS: Map<String, Long> = mapOf(
+            "noto_pro_monthly" to 30L,
+            "noto_pro_3month" to 90L,
+            "noto_pro_yearly" to 365L
+        )
+    }
+
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
-
     val projects: StateFlow<List<ProjectEntity>> = repository.projects
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val notes: StateFlow<List<NoteEntity>> = repository.notes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val recentNotes: StateFlow<List<NoteEntity>> = repository.recentNotes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val tasks: StateFlow<List<TaskEntity>> = repository.tasks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val interests: StateFlow<List<InterestItemEntity>> = repository.interests
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val financeTransactions: StateFlow<List<FinanceTransactionEntity>> = repository.financeTransactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val podcastFeeds: StateFlow<List<PodcastFeedEntity>> = repository.podcastFeeds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val podcastEpisodes: StateFlow<List<PodcastEpisodeEntity>> = repository.podcastEpisodes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val activitySessions: StateFlow<List<ActivitySessionEntity>> = repository.activitySessions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -83,7 +88,12 @@ class NotoViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val proPrefs = app.getSharedPreferences(PRO_PREFS_NAME, Context.MODE_PRIVATE)
+
     init {
+        // Disable pro access if a timed subscription has expired
+        checkProExpiry()
+
         // Seed friendly local starter items on very first install (100% offline in Room/SQLite)
         viewModelScope.launch {
             if (repository.tasks.first().isEmpty() &&
@@ -104,10 +114,8 @@ class NotoViewModel(
                     difficulty = "MEDIUM"
                 )
                 TaskReminderScheduler.schedule(app, starterTask)
-
                 repository.addFinanceTransaction("INCOME", 15_000_000L, "حقوق و دستمزد", "دریافتی ماهانه", today)
                 repository.addFinanceTransaction("EXPENSE", 480_000L, "خوراک و خرید", "خرید روزانه منزل", today)
-
                 repository.saveInterestItem(0, "MOVIE_SERIES", "تلقین (Inception)", "فیلم سینمایی", "DONE", 5, 0, today, "")
                 repository.saveInterestItem(0, "SPORTS", "پیاده‌روی عصرگاهی", "هوازی", "DONE", 0, 30, today, "")
                 repository.saveInterestItem(0, "READING", "عادت‌های اتمی", "جیمز کلیر", "ACTIVE", 5, 0, today, "")
@@ -249,6 +257,7 @@ class NotoViewModel(
     }
 
     /* -------- Interests & Simple Finance Manager -------- */
+
     fun addInterest(
         category: String,
         title: String,
@@ -296,6 +305,7 @@ class NotoViewModel(
     }
 
     /* -------- Activity & Focus Session Management -------- */
+
     fun updateActivitySession(id: Long, activityName: String, accumulatedMs: Long) {
         viewModelScope.launch {
             repository.updateActivitySession(id, activityName, accumulatedMs)
@@ -335,6 +345,38 @@ class NotoViewModel(
 
     fun setProUser(isPro: Boolean) {
         viewModelScope.launch { preferencesRepository.setProUser(isPro) }
+    }
+
+    /**
+     * Activates a timed NOTO Pro plan after a verified Myket purchase or restore.
+     * purchaseTimeMillis is the "purchaseTime" field from the signed purchase data.
+     * The expiry is purchaseTime + plan duration. The later expiry is always kept.
+     * Returns true if pro access is active after this call.
+     */
+    fun activateProPlan(sku: String, purchaseTimeMillis: Long): Boolean {
+        val days = PRO_DURATION_DAYS[sku] ?: return false
+        val expiresAt = purchaseTimeMillis + days * DAY_MS
+        if (expiresAt <= System.currentTimeMillis()) return false
+
+        val current = proPrefs.getLong(KEY_PRO_EXPIRES_AT, 0L)
+        if (expiresAt > current) {
+            proPrefs.edit().putLong(KEY_PRO_EXPIRES_AT, expiresAt).apply()
+        }
+        setProUser(true)
+        return true
+    }
+
+    /** Returns the stored expiry time in millis, or 0 if no timed plan is recorded. */
+    fun proExpiresAtMillis(): Long = proPrefs.getLong(KEY_PRO_EXPIRES_AT, 0L)
+
+    /** Disables pro access if the stored timed subscription has expired. */
+    fun checkProExpiry() {
+        val expiresAt = proPrefs.getLong(KEY_PRO_EXPIRES_AT, 0L)
+        if (expiresAt == 0L) return
+        if (System.currentTimeMillis() >= expiresAt) {
+            proPrefs.edit().remove(KEY_PRO_EXPIRES_AT).apply()
+            setProUser(false)
+        }
     }
 
     fun setMorningEnergy(level: EnergyLevel) {
