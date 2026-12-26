@@ -26,6 +26,19 @@ android {
             useSupportLibrary = true
         }
 
+        // Myket In-App Billing Config
+        val marketApplicationId = "ir.mservices.market"
+        val marketBindAddress = "ir.mservices.market.InAppBillingService.BIND"
+        manifestPlaceholders["marketApplicationId"] = marketApplicationId
+        manifestPlaceholders["marketBindAddress"] = marketBindAddress
+        manifestPlaceholders["marketPermission"] = "$marketApplicationId.BILLING"
+
+        buildConfigField(
+            "String",
+            "IAB_PUBLIC_KEY",
+            "\"MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCQLOzkqG4iMxkf6zbMufGB+rW9ZdGEIzWzME1g6zfhdDbS2FXZPp5YG9INFmrBrskJ+zP/W/aSZI/+dPnnNcHmVxYayGd8HzThzawyel2udcQsPvMjOjvMCWRWlO70PPN6Y0V6F5gB9bu1mXu4Uz55kIjQvWMZYb0RmpxWrvMYzQIDAQAB\""
+        )
+
         // When building AAB bundles, ensure both 64-bit and 32-bit ABIs (+ emulator ABIs) are packaged.
         if (isBuildingBundle) {
             ndk {
@@ -147,8 +160,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    // Myket In-App Billing SDK
+    implementation("ir.myket:billing:2.3")
+
     // Strictly isolated to the 'online' product flavor:
-    // Offline flavor never links Media3 HTTP playback or Custom Tabs browser helpers.
     "onlineImplementation"(libs.androidx.media3.exoplayer)
     "onlineImplementation"(libs.androidx.media3.common)
     "onlineImplementation"(libs.androidx.browser)
