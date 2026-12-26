@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.Bundle
 import android.os.IBinder
 import android.util.Base64
 import android.widget.Toast
@@ -15,8 +14,10 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,51 @@ import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 
-private const val SKU_PRO_LIFETIME = "noto_pro_lifetime"
+private data class ProPlan(
+    val sku: String,
+    val titleFa: String,
+    val titleEn: String,
+    val priceFa: String,
+    val priceEn: String,
+    val detailFa: String,
+    val detailEn: String,
+    val badgeFa: String? = null,
+    val badgeEn: String? = null
+)
+
+private val PRO_PLANS = listOf(
+    ProPlan(
+        sku = "noto_pro_monthly",
+        titleFa = "اشتراک ۱ ماهه",
+        titleEn = "1-Month Plan",
+        priceFa = "۳۹٬۰۰۰ تومان",
+        priceEn = "39,000 Toman",
+        detailFa = "۳۰ روز دسترسی کامل",
+        detailEn = "30 days full access"
+    ),
+    ProPlan(
+        sku = "noto_pro_3month",
+        titleFa = "اشتراک ۳ ماهه",
+        titleEn = "3-Month Plan",
+        priceFa = "۹۹٬۰۰۰ تومان",
+        priceEn = "99,000 Toman",
+        detailFa = "۹۰ روز دسترسی کامل (معادل ماهی ۳۳ هزار تومان)",
+        detailEn = "90 days full access (about 33,000 Toman/month)",
+        badgeFa = "تخفیف ویژه",
+        badgeEn = "Special offer"
+    ),
+    ProPlan(
+        sku = "noto_pro_yearly",
+        titleFa = "اشتراک ۱ ساله",
+        titleEn = "1-Year Plan",
+        priceFa = "۴۳۹٬۰۰۰ تومان",
+        priceEn = "439,000 Toman",
+        detailFa = "۳۶۵ روز دسترسی کامل (معادل ماهی ۳۶٬۵۰۰ تومان)",
+        detailEn = "365 days full access (about 36,500 Toman/month)"
+    )
+)
+
+private val PRO_SKUS = PRO_PLANS.map { it.sku }
 
 private object MyketSecurity {
     fun verifyPurchase(base64PublicKey: String, signedData: String, signature: String): Boolean {
@@ -67,47 +112,61 @@ fun PremiumProScreen(
     isPersian: Boolean = true,
     onBack: () -> Unit
 ) {
+    fun t(fa: String, en: String): String = if (isPersian) fa else en
+
     val context = LocalContext.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     var billingService by remember { mutableStateOf<IInAppBillingService?>(null) }
     var isCheckingPurchase by remember { mutableStateOf(false) }
+    var selectedSku by remember { mutableStateOf(PRO_PLANS[1].sku) }
+
+    // Returns true if the account owns any NOTO Pro SKU with a valid signature
+    fun findOwnedProSku(iab: IInAppBillingService): Boolean {
+        val owned = iab.getPurchases(3, context.packageName, "inapp", null) ?: return false
+        if (owned.getInt("RESPONSE_CODE", -1) != 0) return false
+        val skus = owned.getStringArrayList("INAPP_PURCHASE_ITEM_LIST") ?: return false
+        val datas = owned.getStringArrayList("INAPP_PURCHASE_DATA_LIST") ?: return false
+        val sigs = owned.getStringArrayList("INAPP_DATA_SIGNATURE_LIST") ?: return false
+        for (i in skus.indices) {
+            if (skus[i] in PRO_SKUS &&
+                i < datas.size && i < sigs.size &&
+                MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, datas[i], sigs[i])
+            ) {
+                return true
+            }
+        }
+        return false
+    }
 
     val buyLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val purchaseData = result.data?.getStringExtra("INAPP_PURCHASE_DATA").orEmpty()
-            val dataSignature = result.data?.getStringExtra("INAPP_DATA_SIGNATURE").orEmpty()
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val purchaseData = result.data?.getStringExtra("INAPP_PURCHASE_DATA").orEmpty()
+        val dataSignature = result.data?.getStringExtra("INAPP_DATA_SIGNATURE").orEmpty()
+        if (purchaseData.isBlank() || dataSignature.isBlank()) return@rememberLauncherForActivityResult
 
-            if (purchaseData.isNotBlank() && dataSignature.isNotBlank()) {
-                val isValid = MyketSecurity.verifyPurchase(
-                    BuildConfig.IAB_PUBLIC_KEY,
-                    purchaseData,
-                    dataSignature
-                )
-                if (isValid) {
-                    try {
-                        val jo = JSONObject(purchaseData)
-                        val sku = jo.optString("productId")
-                        val state = jo.optInt("purchaseState", -1)
-                        if (sku == SKU_PRO_LIFETIME && state == 0) {
-                            viewModel.setProUser(true)
-                            Toast.makeText(
-                                context,
-                                if (isPersian) "پرداخت با موفقیت انجام شد! نوتو پرو فعال گردید ⭐"
-                                else "Purchase successful! NOTO Pro activated ⭐",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    } catch (_: Exception) {}
-                } else {
-                    Toast.makeText(
-                        context,
-                        if (isPersian) "خطا در اعتبارسنجی امضای خرید مایکت" else "Purchase signature verification failed",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+        if (!MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, purchaseData, dataSignature)) {
+            Toast.makeText(
+                context,
+                t("خطا در اعتبارسنجی امضای خرید مایکت", "Purchase signature verification failed"),
+                Toast.LENGTH_SHORT
+            ).show()
+            return@rememberLauncherForActivityResult
+        }
+        try {
+            val jo = JSONObject(purchaseData)
+            val sku = jo.optString("productId")
+            val state = jo.optInt("purchaseState", -1)
+            if (sku in PRO_SKUS && state == 0) {
+                viewModel.setProUser(true)
+                Toast.makeText(
+                    context,
+                    t("پرداخت با موفقیت انجام شد! نوتو پرو فعال گردید ⭐", "Purchase successful! NOTO Pro activated ⭐"),
+                    Toast.LENGTH_LONG
+                ).show()
             }
+        } catch (_: Exception) {
         }
     }
 
@@ -117,59 +176,41 @@ fun PremiumProScreen(
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 val iab = IInAppBillingService.Stub.asInterface(service)
                 billingService = iab
-
-                // Check existing owned purchases
                 try {
-                    val ownedItems = iab.getPurchases(3, context.packageName, "inapp", null)
-                    val response = ownedItems?.getInt("RESPONSE_CODE", -1) ?: -1
-                    if (response == 0) {
-                        val ownedSkus = ownedItems?.getStringArrayList("INAPP_PURCHASE_ITEM_LIST")
-                        val purchaseDataList = ownedItems?.getStringArrayList("INAPP_PURCHASE_DATA_LIST")
-                        val signatureList = ownedItems?.getStringArrayList("INAPP_DATA_SIGNATURE_LIST")
-
-                        if (ownedSkus != null && purchaseDataList != null && signatureList != null) {
-                            for (i in ownedSkus.indices) {
-                                if (ownedSkus[i] == SKU_PRO_LIFETIME) {
-                                    val data = purchaseDataList[i]
-                                    val sig = signatureList[i]
-                                    if (MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, data, sig)) {
-                                        viewModel.setProUser(true)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } catch (_: Exception) {}
+                    if (findOwnedProSku(iab)) viewModel.setProUser(true)
+                } catch (_: Exception) {
+                }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 billingService = null
             }
         }
-
         val intent = Intent("ir.mservices.market.InAppBillingService.BIND").apply {
             setPackage("ir.mservices.market")
         }
         try {
             context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
-        } catch (_: Exception) {}
-
+        } catch (_: Exception) {
+        }
         onDispose {
             try {
                 context.unbindService(serviceConnection)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
             billingService = null
         }
     }
 
     val launchBuyFlow = {
         val service = billingService
+        val sku = selectedSku
         if (service != null) {
             try {
                 val buyBundle = service.getBuyIntent(
                     3,
                     context.packageName,
-                    SKU_PRO_LIFETIME,
+                    sku,
                     "inapp",
                     "noto_payload_${System.currentTimeMillis()}"
                 )
@@ -181,21 +222,21 @@ fun PremiumProScreen(
                 } else {
                     Toast.makeText(
                         context,
-                        if (isPersian) "خطا در شروع پرداخت مایکت (کد: $response)" else "Failed to start Myket payment ($response)",
+                        t("خطا در شروع پرداخت مایکت (کد: $response)", "Failed to start Myket payment ($response)"),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(
                     context,
-                    if (isPersian) "خطا در ارسال درخواست به مایکت: ${e.message}" else "Error: ${e.message}",
+                    t("خطا در ارسال درخواست به مایکت: ${e.message}", "Error: ${e.message}"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
         } else {
             Toast.makeText(
                 context,
-                if (isPersian) "برنامه مایکت روی گوشی یافت نشد یا در حال اتصال است..." else "Myket app not ready...",
+                t("برنامه مایکت روی گوشی یافت نشد یا در حال اتصال است...", "Myket app not ready..."),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -203,60 +244,46 @@ fun PremiumProScreen(
 
     val restorePurchases = {
         val service = billingService
-        if (service != null) {
+        if (service == null) {
+            Toast.makeText(
+                context,
+                t("برنامه مایکت در دسترس نیست. دوباره تلاش کنید.", "Myket is not available. Please try again."),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
             isCheckingPurchase = true
             try {
-                val ownedItems = service.getPurchases(3, context.packageName, "inapp", null)
-                val response = ownedItems?.getInt("RESPONSE_CODE", -1) ?: -1
-                isCheckingPurchase = false
-                if (response == 0) {
-                    val ownedSkus = ownedItems?.getStringArrayList("INAPP_PURCHASE_ITEM_LIST")
-                    val purchaseDataList = ownedItems?.getStringArrayList("INAPP_PURCHASE_DATA_LIST")
-                    val signatureList = ownedItems?.getStringArrayList("INAPP_DATA_SIGNATURE_LIST")
-                    var found = false
-
-                    if (ownedSkus != null && purchaseDataList != null && signatureList != null) {
-                        for (i in ownedSkus.indices) {
-                            if (ownedSkus[i] == SKU_PRO_LIFETIME) {
-                                val data = purchaseDataList[i]
-                                val sig = signatureList[i]
-                                if (MyketSecurity.verifyPurchase(BuildConfig.IAB_PUBLIC_KEY, data, sig)) {
-                                    viewModel.setProUser(true)
-                                    found = true
-                                    Toast.makeText(
-                                        context,
-                                        if (isPersian) "خرید قبلی شما با موفقیت بازیابی شد ⭐" else "Previous purchase restored ⭐",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    break
-                                }
-                            }
-                        }
-                    }
-                    if (!found) {
-                        Toast.makeText(
-                            context,
-                            if (isPersian) "خریدی با این حساب مایکت پیدا نشد." else "No purchase found on this account.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                if (findOwnedProSku(service)) {
+                    viewModel.setProUser(true)
+                    Toast.makeText(
+                        context,
+                        t("خرید قبلی شما با موفقیت بازیابی شد ⭐", "Previous purchase restored ⭐"),
+                        Toast.LENGTH_LONG
+                    ).show()
                 } else {
                     Toast.makeText(
                         context,
-                        if (isPersian) "خطا در بررسی حساب مایکت" else "Failed to check account",
+                        t("خریدی با این حساب مایکت پیدا نشد.", "No purchase found on this account."),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             } catch (_: Exception) {
-                isCheckingPurchase = false
+                Toast.makeText(
+                    context,
+                    t("خطا در بررسی حساب مایکت", "Failed to check account"),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
+            isCheckingPurchase = false
         }
     }
+
+    val selectedPlan = PRO_PLANS.first { it.sku == selectedSku }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isPersian) "ارتقا به نوتو پرو" else "Upgrade to NOTO Pro") },
+                title = { Text(t("ارتقا به نوتو پرو", "Upgrade to NOTO Pro")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -291,14 +318,16 @@ fun PremiumProScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = if (isPersian) "تجربه کامل و نامحدود NOTO" else "Full NOTO Experience",
+                    text = t("تجربه کامل و نامحدود NOTO", "Full NOTO Experience"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = if (isPersian) "با فعال‌سازی نسخه پرو، به تمام ابزارهای پیشرفته مدیریت زمان و تمرکز دسترسی خواهید داشت."
-                    else "Unlock all advanced productivity and focus tools with NOTO Pro.",
+                    text = t(
+                        "با فعال‌سازی نسخه پرو، به تمام ابزارهای پیشرفته مدیریت زمان و تمرکز دسترسی خواهید داشت.",
+                        "Unlock all advanced productivity and focus tools with NOTO Pro."
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -321,15 +350,23 @@ fun PremiumProScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp)
+                            )
                             Column {
                                 Text(
-                                    text = if (isPersian) "نسخه نوتو پرو برای شما فعال است ⭐" else "NOTO Pro is Active ⭐",
+                                    text = t("نسخه نوتو پرو برای شما فعال است ⭐", "NOTO Pro is Active ⭐"),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (isPersian) "شما به تمام قابلیت‌های ویژه دسترسی کامل دارید." else "You have lifetime full access.",
+                                    text = t(
+                                        "شما به تمام قابلیت‌های ویژه دسترسی دارید.",
+                                        "You have access to all Pro features."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -339,79 +376,56 @@ fun PremiumProScreen(
                 }
             } else {
                 item {
-                    OutlinedCard(
-                        shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    Text(
+                        text = t("یک اشتراک را انتخاب کنید:", "Choose a plan:"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                items(PRO_PLANS) { plan ->
+                    PlanCard(
+                        plan = plan,
+                        isPersian = isPersian,
+                        selected = plan.sku == selectedSku,
+                        onSelect = { selectedSku = plan.sku }
+                    )
+                }
+
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
+                        Button(
+                            onClick = launchBuyFlow,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                                            MaterialTheme.colorScheme.surface
-                                        )
-                                    )
-                                )
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .height(54.dp),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    text = if (isPersian) "دائمی و بدون انقضا" else "LIFETIME ACCESS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-
+                            Icon(Icons.Rounded.ShoppingBag, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (isPersian) "اشتراک مادام‌العمر نوتو پرو" else "NOTO Pro Lifetime Plan",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold
+                                text = t(
+                                    "پرداخت ${selectedPlan.priceFa} از مایکت",
+                                    "Pay ${selectedPlan.priceEn} via Myket"
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
                             )
-
+                        }
+                        TextButton(
+                            onClick = restorePurchases,
+                            enabled = !isCheckingPurchase
+                        ) {
                             Text(
-                                text = if (isPersian) "یک‌بار پرداخت، دسترسی همیشگی به تمام امکانات فعلی و آپدیت‌های آینده"
-                                else "Pay once, enjoy lifetime updates and all features forever",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                text = if (isCheckingPurchase) t("در حال بررسی...", "Checking...")
+                                else t("قبلاً خریده‌اید؟ بازیابی خرید", "Restore Previous Purchase"),
+                                style = MaterialTheme.typography.labelMedium
                             )
-
-                            Button(
-                                onClick = launchBuyFlow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(Icons.Rounded.ShoppingBag, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (isPersian) "ارتقا و پرداخت درون‌برنامه‌ای مایکت" else "Upgrade via Myket In-App Billing",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                            }
-
-                            TextButton(
-                                onClick = restorePurchases,
-                                enabled = !isCheckingPurchase
-                            ) {
-                                Text(
-                                    text = if (isCheckingPurchase) (if (isPersian) "در حال بررسی..." else "Checking...")
-                                    else (if (isPersian) "قبلاً خریده‌اید؟ بازیابی خرید" else "Restore Previous Purchase"),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
                         }
                     }
                 }
@@ -419,7 +433,7 @@ fun PremiumProScreen(
 
             item {
                 Text(
-                    text = if (isPersian) "امکانات اختصاصی نوتو پرو:" else "NOTO Pro Features:",
+                    text = t("امکانات اختصاصی نوتو پرو:", "NOTO Pro Features:"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -427,46 +441,124 @@ fun PremiumProScreen(
                         .padding(top = 8.dp)
                 )
             }
-
             item {
                 FeatureBenefitItem(
                     icon = Icons.Rounded.HourglassBottom,
-                    title = if (isPersian) "اتاق تمرکز پیشرفته (پومودورو)" else "Deep Focus Room (Pomodoro)",
-                    description = if (isPersian) "تایمر تمرکز عمیق، فواصل استراحت، بازخورد لرزشی و ثبت خودکار جلسات"
-                    else "Full Pomodoro timer with haptic vibration and auto session logging"
+                    title = t("اتاق تمرکز پیشرفته (پومودورو)", "Deep Focus Room (Pomodoro)"),
+                    description = t(
+                        "تایمر تمرکز عمیق، فواصل استراحت، بازخورد لرزشی و ثبت خودکار جلسات",
+                        "Full Pomodoro timer with haptic vibration and auto session logging"
+                    )
                 )
             }
-
             item {
                 FeatureBenefitItem(
                     icon = Icons.Rounded.QueryStats,
-                    title = if (isPersian) "آمار و نمودارهای تحلیلی فعالیت‌ها" else "Activity Analytics & Trends",
-                    description = if (isPersian) "گزارش‌های دقیق زمانی، نمودارهای خطی روند، نمودار توزیع کارها و هدف روزانه"
-                    else "Daily trend charts, donut distribution and 2h daily goal tracking"
+                    title = t("آمار و نمودارهای تحلیلی فعالیت‌ها", "Activity Analytics & Trends"),
+                    description = t(
+                        "گزارش‌های دقیق زمانی، نمودارهای خطی روند، نمودار توزیع کارها و هدف روزانه",
+                        "Daily trend charts, donut distribution and 2h daily goal tracking"
+                    )
                 )
             }
-
             item {
                 FeatureBenefitItem(
                     icon = Icons.Rounded.Bolt,
-                    title = if (isPersian) "برنامه‌ریز هوشمند بر اساس انرژی" else "Smart Energy-Based Planner",
-                    description = if (isPersian) "پیشنهاد بهترین کارها متناسب با انرژی صبح، عصر و شب شما"
-                    else "Smart task recommendations matched to your current energy level"
+                    title = t("برنامه‌ریز هوشمند بر اساس انرژی", "Smart Energy-Based Planner"),
+                    description = t(
+                        "پیشنهاد بهترین کارها متناسب با انرژی صبح، عصر و شب شما",
+                        "Smart task recommendations matched to your current energy level"
+                    )
                 )
             }
-
             item {
                 FeatureBenefitItem(
                     icon = Icons.Rounded.AllInclusive,
-                    title = if (isPersian) "پشتیبانی از آپدیت‌ها و قابلیت‌های جدید" else "All Future Pro Updates",
-                    description = if (isPersian) "دسترسی خودکار به تمام امکانات و ابزارهایی که در آپدیت‌های بعدی اضافه می‌شوند"
-                    else "Immediate automatic access to all future features and tools"
+                    title = t("پشتیبانی از آپدیت‌ها و قابلیت‌های جدید", "All Future Pro Updates"),
+                    description = t(
+                        "دسترسی خودکار به تمام امکانات و ابزارهایی که در آپدیت‌های بعدی اضافه می‌شوند",
+                        "Immediate automatic access to all future features and tools"
+                    )
                 )
             }
-
             item {
                 Spacer(modifier = Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(
+    plan: ProPlan,
+    isPersian: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    val title = if (isPersian) plan.titleFa else plan.titleEn
+    val price = if (isPersian) plan.priceFa else plan.priceEn
+    val detail = if (isPersian) plan.detailFa else plan.detailEn
+    val badge = if (isPersian) plan.badgeFa else plan.badgeEn
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+            else MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (badge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = price,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -495,12 +587,25 @@ private fun FeatureBenefitItem(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.Bold)
-                Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
