@@ -21,7 +21,9 @@ android {
         targetSdk = 35
         versionCode = 200
         versionName = "2.0.0"
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -41,6 +43,7 @@ android {
     }
 
     flavorDimensions += "connectivity"
+
     productFlavors {
         create("offline") {
             dimension = "connectivity"
@@ -53,6 +56,16 @@ android {
             dimension = "connectivity"
             buildConfigField("boolean", "ONLINE_FEATURES_ENABLED", "true")
             resValue("string", "flavor_label", "Online")
+        }
+        create("bazaar") {
+            dimension = "connectivity"
+            buildConfigField("boolean", "ONLINE_FEATURES_ENABLED", "true")
+            buildConfigField(
+                "String",
+                "BAZAAR_RSA_PUBLIC_KEY",
+                "\"MIHNMA0GCSqGSIb3DQEBAQUAA4G7ADCBtwKBrwCsVIxVTPe7qe5qqFKRgORLqpivigNfWM3BBEdaigyGvVTYnvicDb6SjiCIp1fKJzpC5MpjipFfbzAjYKBFqjwp5frDU5+z0MJba3LGA73WI2mk/nO7YRkH4HiNOopsjRzg4SKLU1mSsul1KrqRBUSNXXcP6emULIi1cGNbc3Q0QQG8m7ICNt+vrnuJcqFAb6QSIdzjy/NhlD9ZQWhXGAwWX6egoGcFStXcULlGoGMCAwEAAQ==\""
+            )
+            resValue("string", "flavor_label", "Bazaar")
         }
     }
 
@@ -158,6 +171,12 @@ dependencies {
     "onlineImplementation"(libs.androidx.media3.exoplayer)
     "onlineImplementation"(libs.androidx.media3.common)
     "onlineImplementation"(libs.androidx.browser)
+
+    // Bazaar flavor: same online libraries, plus Bazaar's Poolakey SDK
+    "bazaarImplementation"(libs.androidx.media3.exoplayer)
+    "bazaarImplementation"(libs.androidx.media3.common)
+    "bazaarImplementation"(libs.androidx.browser)
+    "bazaarImplementation"("com.github.cafebazaar.Poolakey:poolakey:2.3.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
