@@ -69,6 +69,19 @@ android {
         }
     }
 
+    // Myket-only code (PremiumProScreen + Myket AIDL) lives in src/myket.
+    // It is added to online and offline only; bazaar does not compile it.
+    sourceSets {
+        getByName("online") {
+            java.srcDir("src/myket/java")
+            aidl.srcDir("src/myket/aidl")
+        }
+        getByName("offline") {
+            java.srcDir("src/myket/java")
+            aidl.srcDir("src/myket/aidl")
+        }
+    }
+
     splits {
         abi {
             isEnable = !isBuildingBundle
