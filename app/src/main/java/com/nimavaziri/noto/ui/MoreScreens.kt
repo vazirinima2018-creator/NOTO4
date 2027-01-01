@@ -208,7 +208,7 @@ fun MoreContainerScreen(
             },
             onEditProfile = onEditProfile
         )
-        MoreDestination.PRO_UPGRADE -> PremiumProScreen(
+        MoreDestination.PRO_UPGRADE -> StorePaywall(
             viewModel = viewModel,
             isPersian = isPersian,
             onBack = { onSelectDestination(null) }
