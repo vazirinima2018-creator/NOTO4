@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       flavor:
-        description: 'Which flavor to build (both / offline / online)'
+        description: 'Which flavor to build (both / offline / online / bazaar)'
         required: true
         default: 'both'
         type: choice
@@ -11,6 +11,7 @@ on:
           - both
           - offline
           - online
+          - bazaar
       build_type:
         description: 'Build type (release is smaller and installable)'
         required: true
@@ -34,10 +35,8 @@ on:
         required: false
         default: ''
         type: string
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -47,7 +46,6 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.commit_to_build || github.ref }}
-
       - name: Check required project files and bundled fonts
         run: |
           set -euo pipefail
@@ -55,66 +53,47 @@ jobs:
             echo "::error::فایل‌های اصلی پروژه در ریشه‌ی مخزن نیستند."
             exit 1
           fi
-
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
-
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.11.1'
-
       - name: Accept Android SDK licenses
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-
-      - name: Setup or Generate Release Keystore
-        id: setup_keystore
+      - name: Prepare release keystore from GitHub Secrets
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          KS_B64: ${{ secrets.NOTO_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NOTO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.NOTO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NOTO_KEY_ALIAS }}
         run: |
           set -euo pipefail
+          if [ -z "$KS_B64" ]; then
+            if [ "$BUILD_TYPE" = "release" ]; then
+              echo "::error::Secret با نام NOTO_KEYSTORE_BASE64 تنظیم نشده است."
+              exit 1
+            fi
+            echo "No keystore secret found. Debug build will use debug signing."
+            exit 0
+          fi
           KEYSTORE_DIR="$RUNNER_TEMP/keystore"
           mkdir -p "$KEYSTORE_DIR"
           KEYSTORE_PATH="$KEYSTORE_DIR/noto-release-key.jks"
-          KEY_PASS="NotoReleaseKey2025!"
-          KEY_ALIAS="noto_key"
-
-          # Generate a robust official RSA 2048 keystore valid for 10000 days (27 years)
-          keytool -genkeypair -v \
-            -keystore "$KEYSTORE_PATH" \
-            -alias "$KEY_ALIAS" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "$KEY_PASS" \
-            -keypass "$KEY_PASS" \
-            -dname "CN=Nima Vaziri, OU=NOTO, O=NOTO App, L=Tehran, ST=Tehran, C=IR"
-
-          echo "NOTO_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "NOTO_KEYSTORE_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
-          echo "NOTO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "NOTO_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
-
-          # Prepare artifact package containing the key and password instructions for developer backup
-          mkdir -p dist-keystore
-          cp "$KEYSTORE_PATH" dist-keystore/noto-release-key.jks
-          cat <<'EOF' > dist-keystore/KEYSTORE_INFO_READ_ME.txt
-          =======================================================
-          کلید اختصاصی امضای برنامه نوتو (NOTO Release Keystore)
-          =======================================================
-          این فایل کلید اختصاصی امضای نسخه ریلیز برنامه شما برای انتشار در مایکت و بازار است.
-          حتماً این فایل را دانلود کرده و در یک جای امن (مثل گوگل درایو یا فلش) نگهداری کنید!
-
-          مشخصات کلید:
-          - فایل کلید: noto-release-key.jks
-          - Keystore Password: NotoReleaseKey2025!
-          - Key Alias: noto_key
-          - Key Password: NotoReleaseKey2025!
-          =======================================================
-          EOF
-
+          echo "$KS_B64" | base64 --decode > "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KS_PASS" -alias "$KEY_ALIAS" > /dev/null
+          echo "Keystore verified."
+          {
+            echo "NOTO_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "NOTO_KEYSTORE_PASSWORD=$KS_PASS"
+            echo "NOTO_KEY_ALIAS=$KEY_ALIAS"
+            echo "NOTO_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
       - name: Run unit tests
         if: ${{ inputs.run_tests }}
         env:
@@ -128,8 +107,10 @@ jobs:
           if [ "$FLAVOR" = "online" ] || [ "$FLAVOR" = "both" ]; then
             TASKS="$TASKS testOnlineDebugUnitTest"
           fi
+          if [ "$FLAVOR" = "bazaar" ]; then
+            TASKS="$TASKS testBazaarDebugUnitTest"
+          fi
           gradle $TASKS --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
-
       - name: Build APKs (Signed Release)
         env:
           FLAVOR: ${{ inputs.flavor }}
@@ -148,8 +129,10 @@ jobs:
           if [ "$FLAVOR" = "online" ] || [ "$FLAVOR" = "both" ]; then
             TASKS="$TASKS assembleOnline${BUILD_CAP}"
           fi
+          if [ "$FLAVOR" = "bazaar" ]; then
+            TASKS="$TASKS assembleBazaar${BUILD_CAP}"
+          fi
           gradle $TASKS --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
-
       - name: Verify offline flavor has no INTERNET permission
         if: ${{ inputs.flavor == 'offline' || inputs.flavor == 'both' }}
         run: |
@@ -160,7 +143,6 @@ jobs:
             exit 1
           fi
           echo "Offline manifest verified: no INTERNET permission."
-
       - name: Collect and rename 64-bit and 32-bit APKs
         env:
           FLAVOR: ${{ inputs.flavor }}
@@ -172,7 +154,6 @@ jobs:
           VERSION_NAME=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_NAME="${VERSION_NAME:-2.0.0}"
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
-
           copy_abi() {
             local flv="$1"
             local abi="$2"
@@ -186,7 +167,6 @@ jobs:
             fi
             cp "$src" "dist-apks/NOTO-${VERSION_NAME}-${flv}-${arch_label}-${abi}-${BUILD_TYPE}.apk"
           }
-
           if [ "$FLAVOR" = "offline" ] || [ "$FLAVOR" = "both" ]; then
             copy_abi "offline" "arm64-v8a" "64bit"
             copy_abi "offline" "armeabi-v7a" "32bit"
@@ -195,15 +175,11 @@ jobs:
             copy_abi "online" "arm64-v8a" "64bit"
             copy_abi "online" "armeabi-v7a" "32bit"
           fi
+          if [ "$FLAVOR" = "bazaar" ]; then
+            copy_abi "bazaar" "arm64-v8a" "64bit"
+            copy_abi "bazaar" "armeabi-v7a" "32bit"
+          fi
           ls -lh dist-apks
-
-      - name: Upload Developer Release Keystore (SAVE THIS SECURELY!)
-        uses: actions/upload-artifact@v6
-        with:
-          name: NOTO-OFFICIAL-RELEASE-KEYSTORE-DO-NOT-LOSE
-          path: dist-keystore/*
-          retention-days: 90
-
       - name: Upload Offline 64-bit APK artifact
         if: ${{ inputs.flavor == 'offline' || inputs.flavor == 'both' }}
         uses: actions/upload-artifact@v6
@@ -212,7 +188,6 @@ jobs:
           path: dist-apks/*-offline-64bit-*.apk
           if-no-files-found: error
           retention-days: 30
-
       - name: Upload Offline 32-bit APK artifact
         if: ${{ inputs.flavor == 'offline' || inputs.flavor == 'both' }}
         uses: actions/upload-artifact@v6
@@ -221,7 +196,6 @@ jobs:
           path: dist-apks/*-offline-32bit-*.apk
           if-no-files-found: error
           retention-days: 30
-
       - name: Upload Online 64-bit APK artifact
         if: ${{ inputs.flavor == 'online' || inputs.flavor == 'both' }}
         uses: actions/upload-artifact@v6
@@ -230,7 +204,6 @@ jobs:
           path: dist-apks/*-online-64bit-*.apk
           if-no-files-found: error
           retention-days: 30
-
       - name: Upload Online 32-bit APK artifact
         if: ${{ inputs.flavor == 'online' || inputs.flavor == 'both' }}
         uses: actions/upload-artifact@v6
@@ -239,7 +212,22 @@ jobs:
           path: dist-apks/*-online-32bit-*.apk
           if-no-files-found: error
           retention-days: 30
-
+      - name: Upload Bazaar 64-bit APK artifact
+        if: ${{ inputs.flavor == 'bazaar' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: NOTO-bazaar-64bit-arm64-v8a
+          path: dist-apks/*-bazaar-64bit-*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Bazaar 32-bit APK artifact
+        if: ${{ inputs.flavor == 'bazaar' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: NOTO-bazaar-32bit-armeabi-v7a
+          path: dist-apks/*-bazaar-32bit-*.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish direct APK download links (GitHub Release)
         id: publish_release
         if: ${{ inputs.create_release }}
